@@ -1,0 +1,10 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Starter rule: every signed-in user can read/write service records.
+    // For multi-branch or role-based access, add user/branch claims before production.
+    match /serviceRecords/{recordId} {
+      allow read, create, update, delete: if request.auth != null;
+    }
+  }
+}

@@ -1,0 +1,66 @@
+# Service Centre Records
+
+A React/Vite service-record system with Firebase Authentication, MongoDB persistence, and Socket.IO live updates.
+
+## Architecture
+- `client/` contains the React/Vite application.
+- `server/` contains the Express, Mongoose, Firebase Admin, and Socket.IO API.
+- The root workspace runs scripts for both folders.
+- Firebase Authentication handles email/password sign-in and account creation.
+- Each account has a display name entered during registration and login; this username is recorded on created and updated records.
+- The Express API verifies Firebase ID tokens with Firebase Admin before allowing record access.
+- MongoDB stores service records, petty cash entries, home appliance records, and client invoices through Mongoose.
+- Google Sheets receives an automatic backup of created and updated MongoDB records. A MongoDB outbox retries failed sheet writes.
+- Socket.IO notifies signed-in clients to refresh after a record is created, changed, or deleted.
+- Every authenticated account currently has access to all service records. Restrict account creation and add authorization roles before storing real customer data.
+
+## Setup
+Requirements: Node.js 20 or later, a MongoDB instance (local or Atlas), and a Firebase project.
+
+1. In Firebase Console, enable Email/Password under Authentication → Sign-in method, add the app's domain to authorized domains, and add a Web App.
+2. Copy `client/.env.example` to `client/.env` and add the Firebase Web App config values to the `VITE_FIREBASE_*` variables.
+3. Set `FIREBASE_PROJECT_ID` to the same Firebase project ID.
+4. Configure Firebase Admin credentials. For local development, create a service-account key in Firebase Console → Project settings → Service accounts, place it at `.credentials/firebase-admin.json`, and keep it private. Alternatively, configure Application Default Credentials and update `GOOGLE_APPLICATION_CREDENTIALS` as needed. In production, use the hosting provider's workload identity/managed credentials instead of a downloaded key.
+5. Create a Google spreadsheet, enable the Google Sheets API, and share the spreadsheet with the service-account email as an Editor. The server creates the required tabs and column headers automatically. Set `GOOGLE_SHEETS_SPREADSHEET_ID` to the ID in the spreadsheet URL. The service account can be the Firebase Admin account; set `GOOGLE_SHEETS_SERVICE_ACCOUNT_PATH` to use a separate key file, or use Application Default Credentials.
+6. Copy `server/.env.example` to `server/.env`, set `FIREBASE_PROJECT_ID`, and set `MONGODB_URI` to a MongoDB connection string with a database name, such as `mongodb://127.0.0.1:27017/service-centre` or an Atlas `mongodb+srv://.../service-centre`. Set the Google Sheets variables described above.
+7. Install dependencies with `npm install`.
+
+The spreadsheet has separate tabs for Job Cards, Gate Passes, Petty Cash Entries, Petty Cash Fund Loads, Home Appliances, Calls, Delivery Notes, and Invoices. MongoDB IDs are stored in a hidden first column for upserts; edit histories, created/updated timestamps, and usernames remain in MongoDB and are not exported to Sheets. Existing records are queued for a one-time backfill the first time the server starts with Sheets configured. New records and edits are upserted by MongoDB ID, and failed copies are retried from the MongoDB backup queue. Records deleted from MongoDB are intentionally retained in Sheets as backups. Keep service-account keys private and never commit them.
+
+Firestore is not used; no Firestore database or rules are needed.
+
+## Run locally
+Start the API in one terminal:
+
+```bash
+npm run server
+```
+
+Start the frontend in another terminal:
+
+```bash
+npm run dev
+```
+
+Open the Vite URL (usually http://localhost:5173). The API listens on port 3001 by default. `VITE_API_URL`, `API_PORT`, and `CLIENT_ORIGIN` can be changed in `.env` for a different setup.
+
+Create the first account from the sign-in screen. For production, deploy the frontend and API separately or behind the same origin, configure CORS and environment variables, and disable public account registration if users should be invite-only.
+
+## Service record fields
+The MongoDB `servicerecords` collection stores two record types. Job cards retain `jobCard`, `date` (YYYY-MM-DD), `itemType`, `model`, `serial`, `issue`, `status`, `readyCategory`, `contact`, `technician`, and `remarks`. Gate passes store `itemType`, `model`, `serial`, `collectionDate` (YYYY-MM-DD), `destination`, and `clientName`. Item types are selected from the shared list; use **Create type** in the record form to add a new option. Existing record types are included in the list, and reports can be filtered by item type. Older records without a type appear as `Uncategorized`. Existing records without a `recordType` are treated as job cards. Job-card statuses are `Pending`, `Ready`, `Waiting-Spare`, and `Collected`; ready categories are `Pending Collection`, `Collected`, or empty. When a gate pass is registered or edited, matching job cards with the same model and serial are automatically marked `Collected`. Service records also store `createdBy` and `updatedBy`; register tables and reports display both usernames.
+
+## Finance, petty cash, and home appliance registers
+The Finance sidebar screen opens on Overview, with quick-access buttons below the summary cards for the Petty cash and Invoices views. Each overview card has a week/month selector; choosing a week also allows a specific weekday. The petty-cash card can switch between funds, expenses, and cumulative balance. Invoice totals represent amounts invoiced; payment collection is not tracked.
+
+Petty-cash entries store `date`, `time` (HH:mm), `whereUsed`, and a positive `amount` in the `pettycashentries` collection. Fund loads store a date, time, and positive amount in `pettycashfundloads`. The overview calculates period funds and expenses, and the cumulative balance as loaded funds minus expenses. The Home appliances page stores `date`, `item` (selected from the shared item-type list), `model`, `name`, `contact`, `location`, `issue`, `status` (`Pending`, `Ready`, or `Waiting-Spare`), optional `technician`, and optional `purchaseDate` in the `homeappliances` collection. Registers support adding, editing, and deleting entries through authenticated API endpoints.
+
+The Calls register stores `callerName`, `recordedDate` (YYYY-MM-DD), `recordedTime` (HH:mm), `issue`, and `status` (`Pending` or `Sorted`) in the `callrecords` collection. The Pending calls sidebar page has Pending and Archive tabs. Calls marked Sorted appear in the Archive tab; pending calls can also be marked sorted directly from their list.
+
+Invoice records are stored in MongoDB and backed up to the Invoices spreadsheet tab. Invoice numbers are generated automatically. Each invoice requires an invoice date, client name and contact, billing address, payment terms, and at least one item with a description, quantity, and unit price. Currency is KES; the entered VAT rate is applied to the calculated subtotal. Client email, due date, bank, PayBill number, and account number are optional. Payment details appear on the invoice preview, printout, and downloaded PDF. The Finance overview sums invoice totals by invoice date; payment status is not tracked.
+
+The Delivery notes register stores `location`, `deliveryDate` (YYYY-MM-DD), `item`, `model`, and `serial` in the `receivenotes` collection. Use the Delivery notes sidebar page to add, edit, search, sort, or delete delivery records.
+
+The All records page groups service records, petty cash entries, home appliance records, delivery notes, and pending/archive calls under read-only category tabs with search and sorting. Use the Finance sidebar overview and its quick-access buttons for petty-cash and invoice workflows, and the Home appliances, Delivery notes, and Pending calls sidebar pages to manage those entries. Editing an existing service record, petty cash entry, appliance, delivery note, or call opens an overlay form.
+
+## Build and reporting
+Run `npm run build` for a production frontend build, then `npm run preview` to serve it locally. Weekly reports use Monday–Sunday weeks; monthly reports use calendar months. The report categories are IN / OUT WARD, Home appliances, and Finance. Ward reports use job-card registration and gate-pass collection dates; each recorded item is counted as quantity 1. Home appliance reports use appliance registration dates. Finance reports include invoice totals and petty-cash activity for the period plus the cumulative petty-cash balance. Reports can be filtered by item type where applicable and exported as CSV, PDF via the browser print dialog, or Excel-compatible `.xls`.
