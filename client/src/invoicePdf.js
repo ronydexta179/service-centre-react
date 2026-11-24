@@ -181,28 +181,38 @@ export async function createInvoicePdf(invoice) {
   rightText(moneyText(invoice.total), pageSize[0] - margin - 8, top + 5, bold, 10, colors.teal);
   top += 37;
 
-  const termsLines = wrapText(invoice.paymentTerms, regular, 9, contentWidth);
   const paymentDetails = [
-    ...(invoice.bankName ? [`Bank: ${invoice.bankName}`] : []),
-    ...(invoice.payBillNumber ? [`PayBill: ${invoice.payBillNumber}`] : []),
-    ...(invoice.accountNumber ? [`Account: ${invoice.accountNumber}`] : []),
+    ...(invoice.bankName ? [{ label: 'Bank', value: invoice.bankName }] : []),
+    ...(invoice.payBillNumber ? [{ label: 'PayBill', value: invoice.payBillNumber }] : []),
+    ...(invoice.accountNumber ? [{ label: 'Account', value: invoice.accountNumber }] : []),
   ];
-  const paymentDetailsHeight = paymentDetails.length ? 32 + paymentDetails.length * 12 : 0;
+  const paymentCardGap = 16;
+  const paymentTermsWidth = paymentDetails.length ? 255 : contentWidth;
+  const paymentDetailsWidth = paymentDetails.length ? contentWidth - paymentTermsWidth - paymentCardGap : 0;
+  const termsLines = wrapText(invoice.paymentTerms, regular, 9, paymentTermsWidth - 28);
+  const detailLineCounts = paymentDetails.map(detail => wrapText(detail.value, regular, 9, paymentDetailsWidth - 76).length);
+  const paymentCardHeight = Math.max(78, 32 + Math.max(termsLines.length, ...detailLineCounts, 1) * 12);
   const confirmationHeight = 108;
-  if (top + 32 + termsLines.length * 12 + paymentDetailsHeight + confirmationHeight > tableBottom) addPage(true);
-  text('PAYMENT TERMS', margin, top, bold, 8, colors.muted);
-  top += 14;
-  top = wrapped(invoice.paymentTerms, margin, top, contentWidth, regular, 9, 12);
-  top += 18;
+  if (top + paymentCardHeight + 22 + confirmationHeight > tableBottom) addPage(true);
+  const paymentCardTop = top;
+  rectangle(margin, paymentCardTop, paymentTermsWidth, paymentCardHeight, colors.pale);
+  page.drawRectangle({ x: margin, y: pageSize[1] - paymentCardTop - paymentCardHeight, width: paymentTermsWidth, height: paymentCardHeight, borderColor: colors.line, borderWidth: 1 });
+  text('PAYMENT TERMS', margin + 14, paymentCardTop + 12, bold, 8, colors.muted);
+  wrapped(invoice.paymentTerms, margin + 14, paymentCardTop + 29, paymentTermsWidth - 28, regular, 9, 12);
   if (paymentDetails.length) {
-    text('PAYMENT DETAILS', margin, top, bold, 8, colors.muted);
-    top += 14;
+    const detailsX = margin + paymentTermsWidth + paymentCardGap;
+    rectangle(detailsX, paymentCardTop, paymentDetailsWidth, paymentCardHeight, colors.paleTeal);
+    page.drawRectangle({ x: detailsX, y: pageSize[1] - paymentCardTop - paymentCardHeight, width: paymentDetailsWidth, height: paymentCardHeight, borderColor: colors.grid, borderWidth: 1 });
+    text('PAYMENT DETAILS', detailsX + 14, paymentCardTop + 12, bold, 8, colors.muted);
+    let detailTop = paymentCardTop + 29;
     paymentDetails.forEach(detail => {
-      text(detail, margin, top, regular, 9);
-      top += 12;
+      text(detail.label.toUpperCase(), detailsX + 14, detailTop, bold, 7, colors.muted);
+      wrapped(detail.value, detailsX + 76, detailTop - 1, paymentDetailsWidth - 90, regular, 9, 11);
+      const detailHeight = wrapText(detail.value, regular, 9, paymentDetailsWidth - 90).length * 11;
+      detailTop += Math.max(21, detailHeight + 9);
     });
-    top += 6;
   }
+  top += paymentCardHeight + 20;
   text('CONFIRMATION', margin, top, bold, 8, colors.muted);
   top += 13;
   const boxGap = 18;

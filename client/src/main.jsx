@@ -480,8 +480,14 @@ function InvoiceDocument({invoice}){
    {invoice.lineItems.map((item,index)=><tr key={`${item.description}-${index}`}><td>{item.description}</td><td>{item.quantity}</td><td>{fmtKes(item.unitPrice)}</td><td>{fmtKes(Math.round(item.quantity*item.unitPrice*100)/100)}</td></tr>)}
   </tbody></table></div>
   <div className="invoice-document-totals"><span>Subtotal<strong>{fmtKes(invoice.subtotal)}</strong></span><span>VAT ({invoice.taxRate}%)<strong>{fmtKes(invoice.taxAmount)}</strong></span><span className="invoice-grand-total">Total<strong>{fmtKes(invoice.total)}</strong></span></div>
-  <div className="invoice-payment-terms"><h2>Payment terms</h2><p>{invoice.paymentTerms}</p></div>
-  {(invoice.bankName||invoice.payBillNumber||invoice.accountNumber)&&<section className="invoice-payment-details"><h2>Payment details</h2>{invoice.bankName&&<p><strong>Bank:</strong> {invoice.bankName}</p>}{invoice.payBillNumber&&<p><strong>PayBill:</strong> {invoice.payBillNumber}</p>}{invoice.accountNumber&&<p><strong>Account:</strong> {invoice.accountNumber}</p>}</section>}
+  <div className="invoice-payment-grid">
+   <section className="invoice-payment-terms"><h2>Payment terms</h2><p>{invoice.paymentTerms}</p></section>
+   {(invoice.bankName||invoice.payBillNumber||invoice.accountNumber)&&<section className="invoice-payment-details"><h2>Payment details</h2>
+    {invoice.bankName&&<p><span>Bank</span><strong>{invoice.bankName}</strong></p>}
+    {invoice.payBillNumber&&<p><span>PayBill</span><strong>{invoice.payBillNumber}</strong></p>}
+    {invoice.accountNumber&&<p><span>Account</span><strong>{invoice.accountNumber}</strong></p>}
+   </section>}
+  </div>
   <section className="invoice-confirmation">
    <h2>Confirmation</h2>
    <div className="invoice-confirmation-fields">
