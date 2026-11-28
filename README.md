@@ -50,7 +50,7 @@ Create the first account from the sign-in screen. For production, deploy the fro
 
 ### Deploy the API to Render
 
-Create a Render Web Service for the repository with `server` as its root directory, `npm install` as its build command, and `npm start` as its start command. The API listens on Render's injected `PORT` (and falls back to `API_PORT` or 3001 locally); configure the Render health check path as `/health`.
+Create a Render Web Service for this repository. If its root directory is `server`, use `npm install` as the build command and `npm start` as the start command. If the root directory is the repository root, use `npm install` and `npm start`; the root start script delegates to the server workspace. The API listens on Render's injected `PORT` (and falls back to `API_PORT` or 3001 locally); configure the Render health check path as `/health`.
 
 Set the server environment variables in Render, including `MONGODB_URI`, `FIREBASE_PROJECT_ID`, `JWT_SECRET`, and `CLIENT_ORIGIN` with the exact deployed frontend origin(s). Set `GOOGLE_SHEETS_SPREADSHEET_ID` and `GOOGLE_SHEETS_SERVICE_ACCOUNT_JSON` to the spreadsheet service-account JSON if Sheets backups are enabled. Alternatively, upload the JSON as a Render secret file and set `GOOGLE_SHEETS_SERVICE_ACCOUNT_PATH` to its mounted path; the local `.credentials` folder is not deployed. Set `VITE_API_URL` to the API's Render URL when building the frontend, for example `https://service-centre-server.onrender.com`. Production builds ignore localhost API URLs and use this Render URL by default.
 
