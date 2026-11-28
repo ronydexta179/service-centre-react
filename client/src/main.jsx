@@ -1,12 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { EmailAuthProvider, onAuthStateChanged, reauthenticateWithCredential, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, signOut, updateProfile } from 'firebase/auth';
+import { EmailAuthProvider, GoogleAuthProvider, onAuthStateChanged, reauthenticateWithCredential, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, signInWithPopup, signOut, updateProfile } from 'firebase/auth';
 import { Activity, Archive, BarChart3, Bell, CalendarDays, Check, ChevronDown, ClipboardList, Clock3, Download, Eye, EyeOff, FilePlus2, FileText, Filter, LayoutDashboard, LogOut, Menu, Package, Phone, Plus, Search, Settings, ShieldCheck, Trash2, Wallet, Wrench, X } from 'lucide-react';
 import { auth, firebaseConfigured } from './firebase';
-import { apiRequest, connectRealtime } from './api';
+import { apiRequest, clearSession, connectRealtime, createSession } from './api';
 import './styles.css';
 
-const STATUSES = ['Pending', 'Ready', 'Waiting-Spare', 'Collected'];
+const STATUSES = ['Pending', 'Ready', 'Waiting-Spare', 'Collected', 'Replaced with new'];
 const APPLIANCE_STATUSES = ['Pending', 'Ready', 'Waiting-Spare'];
 const READY_TYPES = ['Pending Collection', 'Collected'];
 const nav = [
@@ -28,6 +28,16 @@ const fmtTimestamp = (value) => { const date=new Date(value); return value&&!Num
 const fmtKes = (value) => new Intl.NumberFormat('en-KE',{style:'currency',currency:'KES'}).format(Number(value||0));
 const isSameWeek = (date) => { if(!date) return false; const d=new Date(`${date}T00:00:00`), now=new Date(); const start=new Date(now); start.setHours(0,0,0,0); start.setDate(now.getDate()-((now.getDay()+6)%7)); const end=new Date(start); end.setDate(start.getDate()+7); return d>=start && d<end; };
 const isSameMonth = (date) => date && date.slice(0,7)===today().slice(0,7);
+const hasNoReceivedDate = (job) => job.dateReceivedNA || !String(job.date||'').trim();
+const receivedDateDisplay = (job) => hasNoReceivedDate(job) ? 'N/A' : fmt(job.date);
+const summarizeJobStatuses = (jobs) => ({
+ pending:jobs.filter(job=>job.status==='Pending').length,
+ ready:jobs.filter(job=>job.status==='Ready').length,
+ spares:jobs.filter(job=>job.status==='Waiting-Spare').length,
+ collection:jobs.filter(job=>job.status==='Ready'&&job.readyCategory==='Pending Collection').length,
+ collected:jobs.filter(job=>job.status==='Collected'||(job.status==='Ready'&&job.readyCategory==='Collected')).length,
+ replaced:jobs.filter(job=>job.status==='Replaced with new').length,
+});
 
 function AuthScreen(){
   const [mode,setMode]=useState('login');
@@ -64,6 +74,22 @@ function AuthScreen(){
       setBusy(false);
     }
   };
+  const continueWithGoogle=async()=>{
+    setBusy(true);
+    clearFeedback();
+    try{
+      const provider=new GoogleAuthProvider();
+      provider.setCustomParameters({prompt:'select_account'});
+      const {user}=await signInWithPopup(auth,provider);
+      const googlePhoto=user.photoURL||user.providerData.find(profile=>profile.providerId==='google.com')?.photoURL;
+      if(googlePhoto&&!user.photoURL)await updateProfile(user,{photoURL:googlePhoto});
+      await user.getIdToken(true);
+    }catch(err){
+      setError(err.message.replace('Firebase: ',''));
+    }finally{
+      setBusy(false);
+    }
+  };
   const changeMode=(nextMode)=>{setMode(nextMode);clearFeedback();};
   return <div className="auth-wrap"><div className="auth-card">
     <div className="brand-mark"><Wrench size={22}/></div>
@@ -81,7 +107,11 @@ function AuthScreen(){
     </form>
     {isReset
       ? <p className="switch-auth"><button className="link" onClick={()=>changeMode('login')}>Back to sign in</button></p>
-      : <p className="switch-auth">{mode==='login'?"New to the system? ":'Already registered? '}<button className="link" onClick={()=>changeMode(mode==='login'?'signup':'login')}>{mode==='login'?'Create an account':'Sign in'}</button></p>}
+      : <>
+        <div className="auth-divider"><span>or</span></div>
+        <button type="button" className="google-auth-button" disabled={busy} onClick={continueWithGoogle}>{busy?'Please wait…':'Continue with Google'}</button>
+        <p className="switch-auth">{mode==='login'?"New to the system? ":'Already registered? '}<button className="link" onClick={()=>changeMode(mode==='login'?'signup':'login')}>{mode==='login'?'Create an account':'Sign in'}</button></p>
+      </>}
     <p className="tiny muted">Your records are stored securely in MongoDB.</p>
   </div></div>
 }
@@ -114,12 +144,29 @@ function App(){
  const [deleteConfirmation,setDeleteConfirmation]=useState('');
  const deleteConfirmationResolver=useRef(null);
  const [editing,setEditing]=useState(null);
- useEffect(()=>{if(!auth){setAuthReady(true);return;}return onAuthStateChanged(auth,u=>{setUser(u);setAuthReady(true)});},[]);
+ useEffect(()=>{if(!auth){setAuthReady(true);return;}return onAuthStateChanged(auth,u=>{
+  if(u){
+   setUser(u);
+   createSession(u).catch(error=>console.error('Could not create the API session:',error));
+  }else{
+   setUser(null);
+   clearSession();
+  }
+  setAuthReady(true);
+ });},[]);
  useEffect(()=>{if(!mobileNav)return;const closeOnOutsideClick=(event)=>{if(!(event.target instanceof Element)||!event.target.closest('.sidebar.open, .mobile-menu'))setMobileNav(false);};document.addEventListener('pointerdown',closeOnOutsideClick);return()=>document.removeEventListener('pointerdown',closeOnOutsideClick);},[mobileNav]);
  useEffect(()=>{
   if(!user){setRecords([]);setItemTypes([]);deletingRecordIdsRef.current=new Set();setDeletingRecordIds(new Set());setPettyCashEntries([]);setPettyCashFundLoads([]);setAppliances([]);setReceiveNotes([]);setCalls([]);setInvoices([]);setPettyCashLoading(false);setPettyCashFundLoadsLoading(false);setAppliancesLoading(false);setReceiveNotesLoading(false);setCallsLoading(false);setInvoicesLoading(false);setLoading(false);return;}
   let active=true;
   let socket;
+  const sessionRefreshTimer=window.setInterval(async()=>{
+   try{
+    const token=await createSession(user,true);
+    if(socket)socket.auth={token};
+   }catch(error){
+    console.error('Could not refresh the API session:',error);
+   }
+  },50*60*1000);
   setLoading(true);
   setPettyCashLoading(true);
   setPettyCashFundLoadsLoading(true);
@@ -166,15 +213,21 @@ function App(){
    socket.on('calls:changed',loadCalls);
    socket.on('invoices:changed',loadInvoices);
   }).catch(e=>{console.error('Realtime connection failed:',e);});
-  return()=>{active=false;socket?.disconnect();};
+  return()=>{active=false;window.clearInterval(sessionRefreshTimer);socket?.disconnect();};
  },[user]);
  useEffect(()=>{if(!toast)return;const t=setTimeout(()=>setToast(null),3500);return()=>clearTimeout(t)},[toast]);
- const counts=useMemo(()=>{const jobs=records.filter(r=>r.recordType!=='gatePass');return {total:jobs.length,pending:jobs.filter(r=>r.status==='Pending').length,ready:jobs.filter(r=>r.status==='Ready').length,spares:jobs.filter(r=>r.status==='Waiting-Spare').length,collection:jobs.filter(r=>r.status==='Ready'&&r.readyCategory==='Pending Collection').length,collected:jobs.filter(r=>r.status==='Collected'||(r.status==='Ready'&&r.readyCategory==='Collected')).length}},[records]);
+ const counts=useMemo(()=>{const jobs=records.filter(r=>r.recordType!=='gatePass');return {total:jobs.length,...summarizeJobStatuses(jobs)}},[records]);
  const notify=(message,type='success')=>setToast({message,type});
  const createItemType=async(name)=>{
   const created=await apiRequest(user,'/api/item-types',{method:'POST',body:{name}});
   setItemTypes(current=>Array.from(new Map([...current,created.name].map(type=>[type.toLowerCase(),type])).values()).sort((first,second)=>first.localeCompare(second)));
   return created.name;
+ };
+ const deleteItemType=async(name)=>{
+  await apiRequest(user,`/api/item-types/${encodeURIComponent(name)}`,{method:'DELETE'});
+  setItemTypes(current=>current.filter(type=>type.toLowerCase()!==name.toLowerCase()));
+  notify(`Item type "${name}" deleted.`);
+  return true;
  };
  const setRecordDeleting=(id,deleting)=>{
   const next=new Set(deletingRecordIdsRef.current);
@@ -192,14 +245,42 @@ function App(){
   deleteConfirmationResolver.current=null;
   setDeleteConfirmation('');
  };
- const saveRecord=async(data,id)=>{try{const saved=await apiRequest(user,id?`/api/records/${id}`:'/api/records',{method:id?'PUT':'POST',body:data});const collectedJobCards=saved.collectedJobCards||[];if(collectedJobCards.length){const collectedById=new Map(collectedJobCards.map(record=>[record.id,record]));setRecords(current=>current.map(record=>collectedById.get(record.id)||record));}if(data.recordType==='gatePass'){notify(collectedJobCards.length?`Gate pass saved. ${collectedJobCards.length} matching job card${collectedJobCards.length===1?'':'s'} marked collected.`:'Gate pass saved, but no job cards matched both model and serial.',collectedJobCards.length?'success':'warning');}else if(id)notify('Record updated successfully.');else notify('New record saved successfully.');setRecordType(data.recordType==='gatePass'?'gatePass':'jobCard');setPage('records');setEditing(null);}catch(e){notify(`Save failed: ${e.message}`,'error')}};
- const saveInvoice=async(data)=>{
+ const saveRecord=async(data,id,keepAdding=false)=>{
   try{
-   const saved=await apiRequest(user,'/api/invoices',{method:'POST',body:data});
-   setInvoices(current=>[saved,...current.filter(invoice=>invoice.id!==saved.id)]);
-   notify(`Invoice ${saved.invoiceNumber} created successfully.`);
+   const saved=await apiRequest(user,id?`/api/records/${id}`:'/api/records',{method:id?'PUT':'POST',body:data});
+   const collectedJobCards=saved.collectedJobCards||[];
+   if(collectedJobCards.length){
+    const collectedById=new Map(collectedJobCards.map(record=>[record.id,record]));
+    setRecords(current=>current.map(record=>collectedById.get(record.id)||record));
+   }
+   if(data.recordType==='gatePass'){
+    notify(collectedJobCards.length?`Gate pass saved. ${collectedJobCards.length} matching job card${collectedJobCards.length===1?'':'s'} marked collected.`:'Gate pass saved, but no job cards matched both model and serial.',collectedJobCards.length?'success':'warning');
+   }else if(id)notify('Record updated successfully.');
+   else notify('New record saved successfully.');
+   setRecordType(data.recordType==='gatePass'?'gatePass':'jobCard');
+   setEditing(null);
+   if(!keepAdding||id)setPage('records');
    return saved;
-  }catch(e){notify(`Could not create invoice: ${e.message}`,'error');return null;}
+  }catch(e){notify(`Save failed: ${e.message}`,'error');return null;}
+ };
+  const saveInvoice=async(data,id)=>{
+  try{
+    const saved=await apiRequest(user,id?`/api/invoices/${id}`:'/api/invoices',{method:id?'PUT':'POST',body:data});
+   setInvoices(current=>[saved,...current.filter(invoice=>invoice.id!==saved.id)]);
+    notify(id?`Invoice ${saved.invoiceNumber} updated successfully.`:`Invoice ${saved.invoiceNumber} created successfully.`);
+   return saved;
+   }catch(e){notify(`Could not ${id?'update':'create'} invoice: ${e.message}`,'error');return null;}
+ };
+ const updateInvoicePayment=async(id,paymentStatus)=>{
+   try{
+    const saved=await apiRequest(user,`/api/invoices/${id}`,{method:'PUT',body:{paymentStatus}});
+    if(saved.paymentStatus!==paymentStatus){
+     throw new Error('The backend did not save this payment status. Restart or redeploy the latest server code and try again.');
+    }
+    setInvoices(current=>current.map(invoice=>invoice.id===saved.id?saved:invoice));
+    notify(`Invoice ${saved.invoiceNumber} marked ${paymentStatus.toLowerCase()}.`);
+    return saved;
+   }catch(e){notify(`Could not update payment status: ${e.message}`,'error');return null;}
  };
  const removeRecord=async(id)=>{if(!await confirmDelete('Delete this service record permanently?'))return;setRecordDeleting(id,true);try{await apiRequest(user,`/api/records/${id}`,{method:'DELETE'});await new Promise(resolve=>setTimeout(resolve,350));setRecordDeleting(id,false);setRecords(current=>current.filter(record=>record.id!==id));notify('Record deleted.');}catch(e){setRecordDeleting(id,false);notify(`Delete failed: ${e.message}`,'error')}};
  const saveResource=async(path,label,data,id)=>{
@@ -248,7 +329,7 @@ function App(){
   return true;
   }catch(e){notify(`Could not delete ${label.toLowerCase()}: ${e.message}`,'error');return false;}
  };
- if(!firebaseConfigured)return <div className="setup-screen"><div className="setup-card"><div className="brand-mark"><Wrench/></div><p className="eyebrow">INITIAL SETUP</p><h1>Connect your Firebase project</h1><p className="muted">The app is ready. Add your Firebase web app credentials to the <code>.env</code> file, then restart the development server.</p><ol><li>Open Firebase Console and create a project.</li><li>Add a Web App and copy its configuration.</li><li>Enable Email/Password under Authentication → Sign-in method.</li><li>Configure MongoDB and Firebase Admin credentials for the API.</li><li>Copy <code>.env.example</code> to <code>.env</code> and fill in the values.</li></ol><p className="tiny muted">Full instructions are in README.md.</p></div></div>;
+ if(!firebaseConfigured)return <div className="setup-screen"><div className="setup-card"><div className="brand-mark"><Wrench/></div><p className="eyebrow">INITIAL SETUP</p><h1>Connect your Firebase project</h1><p className="muted">The app is ready. Add your Firebase web app credentials to the <code>.env</code> file, then restart the development server.</p><ol><li>Open Firebase Console and create a project.</li><li>Add a Web App and copy its configuration.</li><li>Enable Email/Password and Google under Authentication → Sign-in method.</li><li>Configure MongoDB and Firebase Admin credentials for the API.</li><li>Copy <code>.env.example</code> to <code>.env</code> and fill in the values.</li></ol><p className="tiny muted">Full instructions are in README.md.</p></div></div>;
  if(!authReady)return <div className="loading-screen">Loading service centre…</div>;
  if(!user)return <AuthScreen/>;
  const active=nav.find(n=>n.id===page)?.label||'Dashboard';
@@ -264,21 +345,21 @@ function App(){
      <Icon size={18}/><span>{item.label}</span>{navCount!==undefined&&<span className="nav-count">{navCount}</span>}
     </button>;
    })}</nav>
-   <div className="sidebar-bottom"><div className="secure-note"><ShieldCheck size={16}/><span>Connected to Firebase</span></div><div className="user-row"><div className="avatar">{(user.displayName||user.email||'U')[0].toUpperCase()}</div><div className="user-info"><strong>{user.displayName||user.email}</strong><span>{user.email}</span></div><button className="icon-btn" title="Sign out" onClick={()=>signOut(auth)}><LogOut size={17}/></button></div></div>
+   <div className="sidebar-bottom"><div className="secure-note"><ShieldCheck size={16}/><span>Connected securely</span></div><div className="user-row"><div className="avatar">{user.photoURL?<img src={user.photoURL} alt=""/>:(user.displayName||user.email||'U')[0].toUpperCase()}</div><div className="user-info"><strong>{user.displayName||user.email}</strong><span>{user.email}</span></div><button className="icon-btn" title="Sign out" onClick={async()=>{await clearSession();await signOut(auth)}}><LogOut size={17}/></button></div></div>
   </aside>
   <main className="main-area">
-   <header className="topbar"><button className="mobile-menu icon-btn" onClick={()=>setMobileNav(true)}><Menu/></button><div><p className="breadcrumb">WORKSPACE <span>/</span> {active.toUpperCase()}</p><h2>{active}</h2></div><div className="top-actions"><div className="today-chip"><CalendarDays size={15}/>{new Date().toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short',year:'numeric'})}</div><div className="top-avatar" title={user.displayName||user.email}>{(user.displayName||user.email||'U')[0].toUpperCase()}</div></div></header>
+   <header className="topbar"><button className="mobile-menu icon-btn" onClick={()=>setMobileNav(true)}><Menu/></button><div><p className="breadcrumb">WORKSPACE <span>/</span> {active.toUpperCase()}</p><h2>{active}</h2></div><div className="top-actions"><div className="today-chip"><CalendarDays size={15}/>{new Date().toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short',year:'numeric'})}</div><div className="top-avatar" title={user.displayName||user.email}>{user.photoURL?<img src={user.photoURL} alt=""/>:(user.displayName||user.email||'U')[0].toUpperCase()}</div></div></header>
    <div className="content">
     {page==='dashboard'&&<Dashboard records={records} counts={counts} loading={loading} setPage={setPage} setSearch={setSearch} onEdit={r=>setEditing(r)}/>}
-    {page==='new'&&<RecordForm initial={editing} itemTypes={itemTypes} onCreateItemType={createItemType} onSave={saveRecord} onCancel={()=>{setEditing(null);setPage('records')}}/>}
+    {page==='new'&&<RecordForm initial={editing} itemTypes={itemTypes} onCreateItemType={createItemType} onDeleteItemType={deleteItemType} onSave={saveRecord} onCancel={()=>{setEditing(null);setPage('records')}}/>}
     {page==='records'&&<AllRecordsPage serviceRecords={records} serviceRecordCount={records.length} deletingRecordIds={deletingRecordIds} pettyCashEntries={pettyCashEntries} pettyCashFundLoads={pettyCashFundLoads} appliances={appliances} receiveNotes={receiveNotes} calls={calls} pettyCashLoading={pettyCashLoading} pettyCashFundLoadsLoading={pettyCashFundLoadsLoading} appliancesLoading={appliancesLoading} receiveNotesLoading={receiveNotesLoading} callsLoading={callsLoading} search={search} setSearch={setSearch} recordType={recordType} setRecordType={setRecordType} loading={loading} onEdit={record=>setEditing(record)} onDelete={removeRecord}/>}
     {page==='status'&&<RecordsPage page="status" records={records} allCount={records.length} search={search} setSearch={setSearch} recordType={recordType} setRecordType={setRecordType} loading={loading} onEdit={r=>setEditing(r)} onDelete={removeRecord} onNew={()=>{setEditing(null);setPage('new')}}/>}
-    {page==='finance'&&<FinancePage entries={pettyCashEntries} fundLoads={pettyCashFundLoads} pettyCashLoading={pettyCashLoading} fundLoadsLoading={pettyCashFundLoadsLoading} invoices={invoices} invoicesLoading={invoicesLoading} onSaveEntry={(entry,id)=>saveResource('/api/petty-cash','Petty cash entry',entry,id)} onDeleteEntry={removeVerifiedPettyCashResource} onCreateDeleteChallenge={createPettyCashDeleteChallenge} onLoadFunds={(data,id)=>saveResource('/api/petty-cash/loads','Petty cash fund load',data,id)} onSaveInvoice={saveInvoice}/>}
-    {page==='appliances'&&<AppliancesPage entries={appliances} itemTypes={itemTypes} onCreateItemType={createItemType} loading={appliancesLoading} onSave={(entry,id)=>saveResource('/api/appliances','Home appliance entry',entry,id)} onDelete={id=>removeResource('/api/appliances','Home appliance entry',id)}/>}
+    {page==='finance'&&<FinancePage entries={pettyCashEntries} fundLoads={pettyCashFundLoads} pettyCashLoading={pettyCashLoading} fundLoadsLoading={pettyCashFundLoadsLoading} invoices={invoices} invoicesLoading={invoicesLoading} onSaveEntry={(entry,id)=>saveResource('/api/petty-cash','Petty cash entry',entry,id)} onDeleteEntry={removeVerifiedPettyCashResource} onCreateDeleteChallenge={createPettyCashDeleteChallenge} onLoadFunds={(data,id)=>saveResource('/api/petty-cash/loads','Petty cash fund load',data,id)} onSaveInvoice={saveInvoice} onUpdateInvoicePayment={updateInvoicePayment}/>}
+    {page==='appliances'&&<AppliancesPage entries={appliances} itemTypes={itemTypes} onCreateItemType={createItemType} onDeleteItemType={deleteItemType} loading={appliancesLoading} onSave={(entry,id)=>saveResource('/api/appliances','Home appliance entry',entry,id)} onDelete={id=>removeResource('/api/appliances','Home appliance entry',id)}/>}
     {page==='receiveNotes'&&<DeliveryNotesPage entries={receiveNotes} loading={receiveNotesLoading} onSave={(note,id)=>saveResource('/api/receive-notes','Delivery note',note,id)} onDelete={id=>removeResource('/api/receive-notes','Delivery note',id)}/>}
     {page==='pendingCalls'&&<CallsPage calls={calls} loading={callsLoading} view="pending" onSave={(call,id)=>saveResource('/api/calls','Call',call,id)} onDelete={id=>removeResource('/api/calls','Call',id)}/>}
     {page==='reports'&&<Reports records={records} appliances={appliances} invoices={invoices} pettyCashEntries={pettyCashEntries} pettyCashFundLoads={pettyCashFundLoads} loading={loading} appliancesLoading={appliancesLoading} invoicesLoading={invoicesLoading} pettyCashLoading={pettyCashLoading} fundLoadsLoading={pettyCashFundLoadsLoading}/>}
-    {editing&&page!=='new'&&<RecordForm initial={editing} itemTypes={itemTypes} onCreateItemType={createItemType} onSave={saveRecord} onCancel={()=>setEditing(null)} overlay/>}
+    {editing&&page!=='new'&&<RecordForm initial={editing} itemTypes={itemTypes} onCreateItemType={createItemType} onDeleteItemType={deleteItemType} onSave={saveRecord} onCancel={()=>setEditing(null)} overlay/>}
    </div>
   </main>
   {deleteConfirmation&&<Overlay title="Confirm deletion" className="delete-confirmation" onClose={()=>resolveDeleteConfirmation(false)}>
@@ -288,8 +369,7 @@ function App(){
   {toast&&<div className={`toast toast-${toast.type}`} role="status" aria-live="polite">{toast.type==='success'?<Check size={16} aria-hidden="true"/>:toast.type==='warning'?<Activity size={16} aria-hidden="true"/>:<X size={16} aria-hidden="true"/>}{toast.message}</div>}
  </div>
 }
-
-function FinancePage({entries,fundLoads,pettyCashLoading,fundLoadsLoading,invoices,invoicesLoading,onSaveEntry,onDeleteEntry,onCreateDeleteChallenge,onLoadFunds,onSaveInvoice}){
+function FinancePage({entries,fundLoads,pettyCashLoading,fundLoadsLoading,invoices,invoicesLoading,onSaveEntry,onDeleteEntry,onCreateDeleteChallenge,onLoadFunds,onSaveInvoice,onUpdateInvoicePayment}){
  const [section,setSection]=useState('overview');
  const [invoicePeriod,setInvoicePeriod]=useState('month');
  const [cashPeriod,setCashPeriod]=useState('month');
@@ -319,6 +399,12 @@ function FinancePage({entries,fundLoads,pettyCashLoading,fundLoadsLoading,invoic
  };
  const periodInvoices=invoices.filter(invoice=>invoicePeriod==='week'?invoice.invoiceDate===invoiceDay:isSameMonth(invoice.invoiceDate));
  const invoiceTotalCents=periodInvoices.reduce((sum,invoice)=>sum+Math.round(Number(invoice.total||0)*100),0);
+ const paidInvoices=periodInvoices.filter(invoice=>invoice.paymentStatus==='Already Paid');
+ const pendingInvoices=periodInvoices.filter(invoice=>invoice.paymentStatus!=='Already Paid');
+ const invoiceStatusSummary=[
+  {label:'Already Paid',invoices:paidInvoices,className:'paid'},
+  {label:'Pending Payment',invoices:pendingInvoices,className:'pending'},
+ ].map(status=>({...status,totalCents:status.invoices.reduce((sum,invoice)=>sum+Math.round(Number(invoice.total||0)*100),0)}));
  const cashPeriodStart=cashPeriod==='week'?cashDay:currentMonthStart();
  const cashPeriodEnd=cashPeriod==='week'?cashDay:currentMonthEnd();
  const periodFundLoads=fundLoads.filter(load=>load.date>=cashPeriodStart&&load.date<=cashPeriodEnd);
@@ -335,7 +421,7 @@ function FinancePage({entries,fundLoads,pettyCashLoading,fundLoadsLoading,invoic
   {section==='overview'&&<>
    <div className="page-intro"><div><p className="eyebrow">MONEY MANAGEMENT</p><h1>Overview</h1><p className="muted">Invoice totals and petty-cash position.</p></div></div>
    <div className="stats-grid finance-summary">
-    <FinanceOverviewCard title="Total invoiced" value={invoicesLoading?'…':fmtKes(invoiceTotalCents/100)} note={invoicesLoading?'Loading invoices':`${periodInvoices.length} invoices · payment status not tracked`} icon={FileText} tone="navy" period={invoicePeriod} onPeriodChange={setInvoicePeriod} periodDay={invoiceDay} onPeriodDayChange={setInvoiceDay} weekDays={weekDays}/>
+    <FinanceOverviewCard title="Total invoiced" value={invoicesLoading?'…':fmtKes(invoiceTotalCents/100)} note={invoicesLoading?'Loading invoices':`${periodInvoices.length} invoices in selected period`} icon={FileText} tone="navy" period={invoicePeriod} onPeriodChange={setInvoicePeriod} periodDay={invoiceDay} onPeriodDayChange={setInvoiceDay} weekDays={weekDays} footer={!invoicesLoading&&<div className="invoice-status-breakdown">{invoiceStatusSummary.map(status=><div key={status.label}><span className={`invoice-status-label ${status.className}`}>{status.label}</span><strong>{fmtKes(status.totalCents/100)}</strong><small>{status.invoices.length} invoices</small></div>)}</div>}/>
     <FinanceOverviewCard {...cashMetricDetails} value={pettyCashLoading||fundLoadsLoading?'…':cashMetricDetails.value} note={pettyCashLoading||fundLoadsLoading?'Loading cash records':cashMetricDetails.note} period={cashPeriod} onPeriodChange={setCashPeriod} periodDay={cashDay} onPeriodDayChange={setCashDay} weekDays={weekDays} selectedOption={cashMetric} options={[{value:'funds',label:'Funds'},{value:'expenses',label:'Expenses'},{value:'balance',label:'Balance'}]} onOptionChange={setCashMetric}/>
    </div>
    <div className="finance-links">
@@ -349,24 +435,24 @@ function FinancePage({entries,fundLoads,pettyCashLoading,fundLoadsLoading,invoic
   </>}
   {section==='invoices'&&<>
    <div className="finance-back"><button type="button" className="secondary" onClick={()=>setSection('overview')}>Back to overview</button></div>
-   <InvoicePage invoices={invoices} loading={invoicesLoading} onSave={onSaveInvoice}/>
+   <InvoicePage invoices={invoices} loading={invoicesLoading} onSave={onSaveInvoice} onUpdatePayment={onUpdateInvoicePayment}/>
   </>}
  </div>;
 }
 
-function FinanceOverviewCard({title,value,note,icon:Icon,tone,period,onPeriodChange,periodDay,onPeriodDayChange,weekDays,options,selectedOption,onOptionChange}){
+function FinanceOverviewCard({title,value,note,icon:Icon,tone,period,onPeriodChange,periodDay,onPeriodDayChange,weekDays,options,selectedOption,onOptionChange,footer}){
  return <div className="stat-card finance-stat-card">
   <div className="finance-stat-top"><div className={`stat-icon ${tone}`}><Icon size={19}/></div><div className="finance-period-selectors">
    <label className="finance-period-select"><span>Period</span><select aria-label={`${title} period`} value={period} onChange={event=>onPeriodChange(event.target.value)}><option value="month">This month</option><option value="week">This week</option></select></label>
    {period==='week'&&<label className="finance-period-select"><span>Day</span><select aria-label={`${title} day`} value={periodDay} onChange={event=>onPeriodDayChange(event.target.value)}>{weekDays.map(day=><option key={day.value} value={day.value}>{day.label}</option>)}</select></label>}
   </div></div>
   {options&&<div className="finance-stat-options" role="group" aria-label="Petty-cash metric">{options.map(option=><button type="button" key={option.value} className={selectedOption===option.value?'selected':''} aria-pressed={selectedOption===option.value} onClick={()=>onOptionChange(option.value)}>{option.label}</button>)}</div>}
-  <p>{title}</p><strong>{value}</strong><span>{note}</span>
+  <p>{title}</p><strong>{value}</strong><span>{note}</span>{footer}
  </div>;
 }
 
-function InvoicePage({invoices,loading,onSave}){
- const emptyForm=()=>({invoiceDate:today(),dueDate:'',clientName:'',clientContact:'',clientEmail:'',billingAddress:'',paymentTerms:'Due on receipt',bankName:'',payBillNumber:'',accountNumber:'',taxRate:'0',lineItems:[{description:'',quantity:'1',unitPrice:''}]});
+function InvoicePage({invoices,loading,onSave,onUpdatePayment}){
+ const emptyForm=()=>({paymentStatus:'Pending Payment',invoiceDate:today(),dueDate:'',clientName:'',clientContact:'',clientEmail:'',billingAddress:'',paymentTerms:'Due on receipt',bankName:'',payBillNumber:'',accountNumber:'',taxRate:'0',lineItems:[{description:'',quantity:'1',unitPrice:''}]});
  const [form,setForm]=useState(emptyForm);
  const [showForm,setShowForm]=useState(false);
  const [viewingInvoice,setViewingInvoice]=useState(null);
@@ -375,15 +461,37 @@ function InvoicePage({invoices,loading,onSave}){
  const [pdfBusy,setPdfBusy]=useState(false);
  const [pdfError,setPdfError]=useState('');
  const [busy,setBusy]=useState(false);
+ const [updatingPaymentIds,setUpdatingPaymentIds]=useState(()=>new Set());
+ const [paymentConfirmation,setPaymentConfirmation]=useState(null);
  const subtotalCents=form.lineItems.reduce((sum,item)=>sum+Math.round((Number(item.quantity)||0)*(Number(item.unitPrice)||0)*100),0);
  const taxCents=Math.round(subtotalCents*(Number(form.taxRate)||0)/100);
  const searchTerm=search.trim().toLowerCase();
- const visibleInvoices=invoices.filter(invoice=>!searchTerm||[invoice.invoiceNumber,invoice.invoiceDate,invoice.clientName,invoice.clientContact,invoice.clientEmail,invoice.billingAddress,invoice.bankName,invoice.payBillNumber,invoice.accountNumber,invoice.total,fmtKes(invoice.total),invoice.createdBy].some(value=>String(value??'').toLowerCase().includes(searchTerm)));
+ const visibleInvoices=invoices.filter(invoice=>!searchTerm||[invoice.invoiceNumber,invoice.paymentStatus,invoice.invoiceDate,invoice.clientName,invoice.clientContact,invoice.clientEmail,invoice.billingAddress,invoice.bankName,invoice.payBillNumber,invoice.accountNumber,invoice.total,fmtKes(invoice.total),invoice.createdBy].some(value=>String(value??'').toLowerCase().includes(searchTerm)));
  const change=(field,value)=>setForm(current=>({...current,[field]:value}));
  const updateLine=(index,field,value)=>setForm(current=>({...current,lineItems:current.lineItems.map((item,itemIndex)=>itemIndex===index?{...item,[field]:value}:item)}));
  const addLine=()=>setForm(current=>({...current,lineItems:[...current.lineItems,{description:'',quantity:'1',unitPrice:''}]}));
  const removeLine=index=>setForm(current=>({...current,lineItems:current.lineItems.filter((_,itemIndex)=>itemIndex!==index)}));
  const closeForm=()=>{setShowForm(false);setForm(emptyForm());};
+ const savePaymentStatus=async(invoice,paymentStatus)=>{
+  setUpdatingPaymentIds(current=>new Set(current).add(invoice.id));
+  try{
+   return await onUpdatePayment(invoice.id,paymentStatus);
+  }finally{
+   setUpdatingPaymentIds(current=>{const next=new Set(current);next.delete(invoice.id);return next;});
+  }
+ };
+ const updatePaymentStatus=(invoice,paymentStatus)=>{
+  if(paymentStatus==='Already Paid'){
+   setPaymentConfirmation(invoice);
+   return;
+  }
+  void savePaymentStatus(invoice,paymentStatus);
+ };
+ const confirmPayment=async()=>{
+  if(!paymentConfirmation)return;
+  const saved=await savePaymentStatus(paymentConfirmation,'Already Paid');
+  if(saved)setPaymentConfirmation(null);
+ };
  const handleInvoiceOutput=async()=>{
   if(invoiceOutput==='print'){window.print();return;}
   setPdfError('');
@@ -397,6 +505,7 @@ function InvoicePage({invoices,loading,onSave}){
   setBusy(true);
   try{
    const saved=await onSave({
+    paymentStatus:form.paymentStatus,
     invoiceDate:form.invoiceDate,
     dueDate:form.dueDate,
     clientName:form.clientName.trim(),
@@ -419,19 +528,27 @@ function InvoicePage({invoices,loading,onSave}){
   <div className="panel table-panel data-table">
    <div className="table-toolbar"><label className="search-box"><Search size={16}/><input type="search" aria-label="Search invoices" placeholder="Search invoice number, client, contact, amount…" value={search} onChange={event=>setSearch(event.target.value)}/></label><span className="muted">{visibleInvoices.length} of {invoices.length} invoices</span></div>
    {loading?<div className="empty">Loading invoices…</div>:invoices.length===0?<Empty text="No invoices have been created yet."/>:visibleInvoices.length===0?<Empty text="No invoices match your search."/>:
-    <div className="table-scroll"><table className="invoice-register-table"><thead><tr><th>Invoice number</th><th>Invoice date</th><th>Client</th><th>Contact</th><th>Total</th><th>Created by</th></tr></thead><tbody>
+    <div className="table-scroll"><table className="invoice-register-table"><thead><tr><th>Invoice number</th><th>Invoice date</th><th>Client</th><th>Contact</th><th>Total</th><th>Payment confirmation</th><th>Created by</th></tr></thead><tbody>
      {visibleInvoices.map(invoice=><tr key={invoice.id} className="invoice-register-row" tabIndex={0} aria-label={`View invoice ${invoice.invoiceNumber}`} onClick={()=>setViewingInvoice(invoice)} onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();setViewingInvoice(invoice);}}}>
-      <td><strong className="job-number">{invoice.invoiceNumber}</strong></td><td>{fmt(invoice.invoiceDate)}</td><td>{invoice.clientName}</td><td>{invoice.clientContact}</td><td><strong>{fmtKes(invoice.total)}</strong></td><td>{invoice.createdBy||'—'}</td>
+      <td><strong className="job-number">{invoice.invoiceNumber}</strong></td><td>{fmt(invoice.invoiceDate)}</td><td>{invoice.clientName}</td><td>{invoice.clientContact}</td><td><strong>{fmtKes(invoice.total)}</strong></td>
+      <td onClick={event=>event.stopPropagation()}><button type="button" className={`invoice-payment-status ${(invoice.paymentStatus||'Pending Payment')==='Already Paid'?'paid':'pending'}`} aria-label={`Payment status for ${invoice.invoiceNumber}: ${invoice.paymentStatus||'Pending Payment'}`} title={invoice.paymentStatus==='Already Paid'?'Paid status cannot be changed':'Confirm payment received'} disabled={invoice.paymentStatus==='Already Paid'||updatingPaymentIds.has(invoice.id)} onClick={()=>updatePaymentStatus(invoice,'Already Paid')}>{updatingPaymentIds.has(invoice.id)?'Saving…':invoice.paymentStatus||'Pending Payment'}</button></td>
+      <td>{invoice.createdBy||'—'}</td>
      </tr>)}
     </tbody></table></div>}
    <div className="table-foot">Showing {visibleInvoices.length} of {invoices.length} invoices. Select a row to view or print. <span>Amounts in KES</span></div>
   </div>
+  {paymentConfirmation&&<Overlay title="Confirm payment received" className="invoice-payment-confirmation" onClose={()=>setPaymentConfirmation(null)}>
+   <p className="muted">Confirm that payment has been received for this invoice.</p>
+   <div className="invoice-payment-confirmation-summary"><strong>{paymentConfirmation.invoiceNumber}</strong><span>{paymentConfirmation.clientName}</span><strong>{fmtKes(paymentConfirmation.total)}</strong></div>
+   <div className="delete-confirmation-actions"><button type="button" className="secondary" disabled={updatingPaymentIds.has(paymentConfirmation.id)} onClick={()=>setPaymentConfirmation(null)}>Cancel</button><button type="button" className="primary" disabled={updatingPaymentIds.has(paymentConfirmation.id)} onClick={confirmPayment}>{updatingPaymentIds.has(paymentConfirmation.id)?'Saving…':'Confirm as paid'}</button></div>
+  </Overlay>}
   {showForm&&<Overlay title="Create client invoice" className="invoice-form-overlay" onClose={closeForm}>
    <form className="panel data-form invoice-form" onSubmit={submit}>
     <div className="invoice-company-banner"><strong>Hisense</strong><span>Under Googa Electronics Limited</span><span>Funzi Road Industrial Area, Nairobi</span><span>+25470011311</span></div>
     <div className="data-form-grid">
      <Field label="Invoice date *"><input type="date" required value={form.invoiceDate} onChange={event=>change('invoiceDate',event.target.value)}/></Field>
      <Field label="Due date"><input type="date" value={form.dueDate} onChange={event=>change('dueDate',event.target.value)}/></Field>
+     <Field label="Payment confirmation"><select value={form.paymentStatus} onChange={event=>change('paymentStatus',event.target.value)}><option>Pending Payment</option><option>Already Paid</option></select></Field>
      <Field label="Client name *"><input required maxLength="120" value={form.clientName} onChange={event=>change('clientName',event.target.value)}/></Field>
      <Field label="Client contact *"><input required maxLength="40" value={form.clientContact} onChange={event=>change('clientContact',event.target.value)} placeholder="+254…"/></Field>
      <Field label="Client email"><input type="email" maxLength="160" value={form.clientEmail} onChange={event=>change('clientEmail',event.target.value)}/></Field>
@@ -474,7 +591,7 @@ function InvoiceDocument({invoice}){
   </header>
   <div className="invoice-client-details">
    <div><h2>Bill to</h2><strong>{invoice.clientName}</strong><span>{invoice.clientContact}</span>{invoice.clientEmail&&<span>{invoice.clientEmail}</span>}<span>{invoice.billingAddress}</span></div>
-   <div><h2>Invoice details</h2><span>Invoice date: {fmt(invoice.invoiceDate)}</span>{invoice.dueDate&&<span>Due date: {fmt(invoice.dueDate)}</span>}<span>Currency: {invoice.currency}</span></div>
+   <div><h2>Invoice details</h2><span>Invoice date: {fmt(invoice.invoiceDate)}</span>{invoice.dueDate&&<span>Due date: {fmt(invoice.dueDate)}</span>}<span>Currency: {invoice.currency}</span><span>Payment: {invoice.paymentStatus||'Pending Payment'}</span></div>
   </div>
   <div className="table-scroll invoice-document-table"><table><thead><tr><th>Description</th><th>Quantity</th><th>Unit price</th><th>Amount</th></tr></thead><tbody>
    {invoice.lineItems.map((item,index)=><tr key={`${item.description}-${index}`}><td>{item.description}</td><td>{item.quantity}</td><td>{fmtKes(item.unitPrice)}</td><td>{fmtKes(Math.round(item.quantity*item.unitPrice*100)/100)}</td></tr>)}
@@ -500,39 +617,41 @@ function InvoiceDocument({invoice}){
 }
 
 function Dashboard({records,counts,loading,setPage,setSearch,onEdit}){
- const jobs=records.filter(r=>r.recordType!=='gatePass'); const recent=jobs.slice(0,6); const week=jobs.filter(r=>isSameWeek(r.date)); const month=jobs.filter(r=>isSameMonth(r.date));
+ const jobs=records.filter(r=>r.recordType!=='gatePass'); const recent=jobs; const week=jobs.filter(r=>hasNoReceivedDate(r)||isSameWeek(r.date)); const month=jobs.filter(r=>hasNoReceivedDate(r)||isSameMonth(r.date)); const weekCounts=summarizeJobStatuses(week); const monthCounts=summarizeJobStatuses(month);
  return <>
   <div className="welcome-row">
    <div><p className="eyebrow">OVERVIEW</p><p className="muted">Track repair records, follow up pending work and monitor collections.</p></div>
    <button className="primary" onClick={()=>setPage('new')}><Plus size={17}/> Register new record</button>
   </div>
-  <div className="stats-grid">
-   <Stat title="Ready" value={counts.ready} note={`${counts.collection} pending collection`} icon={Check} tone="green"/>
-   <Stat title="Pending" value={counts.pending} note="Awaiting action" icon={Clock3} tone="amber"/>
-   <Stat title="Waiting for spare parts" value={counts.spares} note="Parts required" icon={Package} tone="purple"/>
-   <Stat title="Collected" value={counts.collected} note="Jobs collected" icon={Archive} tone="navy"/>
-  </div>
-  <div className="section-head"><div><h3>Work status</h3><p className="muted">Current breakdown of all registered records</p></div><button className="text-action" onClick={()=>setPage('records')}>View all records →</button></div>
-  <div className="status-overview">
-   <StatusLine label="Ready · Pending collection" value={counts.collection} total={counts.total} color="blue"/>
-   <StatusLine label="Pending" value={counts.pending} total={counts.total} color="amber"/>
-   <StatusLine label="Waiting for spare parts" value={counts.spares} total={counts.total} color="purple"/>
-   <StatusLine label="Collected" value={counts.collected} total={counts.total} color="green"/>
-  </div>
+  <section className="dashboard-overview panel">
+   <div className="dashboard-overview-head">
+    <div><p className="eyebrow">OVERVIEW</p><h3>Service record counts</h3></div>
+    <div className="dashboard-overview-total"><strong className="dashboard-count-badge total">{counts.total}</strong><span>Total job cards</span></div>
+    <button className="text-action" onClick={()=>setPage('records')}>View all records →</button>
+   </div>
+   <div className="dashboard-overview-counts">
+    <div className="dashboard-overview-count ready"><span>Ready</span><strong className="dashboard-count-badge">{counts.ready}</strong><small>{counts.collection} pending collection</small></div>
+    <div className="dashboard-overview-count pending"><span>Pending</span><strong className="dashboard-count-badge">{counts.pending}</strong><small>Awaiting action</small></div>
+    <div className="dashboard-overview-count spares"><span>Waiting for spare parts</span><strong className="dashboard-count-badge">{counts.spares}</strong><small>Parts required</small></div>
+    <div className="dashboard-overview-count collected"><span>Collected</span><strong className="dashboard-count-badge">{counts.collected}</strong><small>Jobs collected</small></div>
+    <div className="dashboard-overview-count replaced"><span>Replaced with new</span><strong className="dashboard-count-badge">{counts.replaced}</strong><small>Replacement issued</small></div>
+   </div>
+  </section>
   <div className="two-col">
-   <div className="panel"><div className="panel-head"><div><h3>Recent records</h3><p className="muted">Latest jobs added to the system</p></div><button className="text-action" onClick={()=>setPage('records')}>See register →</button></div>{loading?<div className="empty">Loading records…</div>:recent.length===0?<Empty text="No records have been registered yet."/>:<div className="recent-list">{recent.map(r=><button className="recent-row" key={r.id} onClick={()=>onEdit(r)}><div className="job-icon"><Wrench size={17}/></div><div className="recent-main"><strong>{r.jobCard}</strong><span>{r.model} · {r.issue}</span></div><div className="recent-right"><StatusBadge status={r.status} category={r.readyCategory}/><small>{fmt(r.date)}</small></div></button>)}</div>}</div>
-   <div className="panel report-preview"><div className="panel-head"><div><h3>Reporting snapshot</h3><p className="muted">Records registered in each period</p></div><BarChart3 size={19} className="muted-icon"/></div><div className="period-block"><div><span>This week</span><strong>{week.length}</strong></div><span className="period-detail">{week.filter(r=>r.status==='Ready').length} ready · {week.filter(r=>r.status==='Pending').length} pending · {week.filter(r=>r.status==='Waiting-Spare').length} spares</span></div><div className="period-block"><div><span>This month</span><strong>{month.length}</strong></div><span className="period-detail">{month.filter(r=>r.status==='Ready').length} ready · {month.filter(r=>r.status==='Pending').length} pending · {month.filter(r=>r.status==='Waiting-Spare').length} spares</span></div><button className="secondary full" onClick={()=>setPage('reports')}>Open detailed reports</button></div>
+   <div className="panel"><div className="panel-head"><div><h3>Recent records</h3><p className="muted">Latest jobs added to the system</p></div><button className="text-action" onClick={()=>setPage('records')}>See register →</button></div>{loading?<div className="empty">Loading records…</div>:recent.length===0?<Empty text="No records have been registered yet."/>:<div className="recent-list">{recent.map(r=><button className="recent-row" key={r.id} onClick={()=>onEdit(r)}><div className="job-icon"><Wrench size={17}/></div><div className="recent-main"><strong>{r.jobCard}</strong><span>{r.model} · {r.issue}</span></div><div className="recent-right"><StatusBadge status={r.status} category={r.readyCategory}/><small>{receivedDateDisplay(r)}</small></div></button>)}</div>}</div>
+   <div className="panel report-preview"><div className="panel-head"><div><h3>Reporting snapshot</h3><p className="muted">Received date · N/A included in both periods</p></div><BarChart3 size={19} className="muted-icon"/></div><div className="period-block"><div><span>This week</span><strong>{week.length}</strong></div><span className="period-detail">{weekCounts.ready} ready · {weekCounts.collection} pending collection · {weekCounts.pending} pending · {weekCounts.spares} spares · {weekCounts.collected} collected · {weekCounts.replaced} replaced</span></div><div className="period-block"><div><span>This month</span><strong>{month.length}</strong></div><span className="period-detail">{monthCounts.ready} ready · {monthCounts.collection} pending collection · {monthCounts.pending} pending · {monthCounts.spares} spares · {monthCounts.collected} collected · {monthCounts.replaced} replaced</span></div><button className="secondary full" onClick={()=>setPage('reports')}>Open detailed reports</button></div>
   </div>
  </>
 }
-function Stat({title,value,note,icon:Icon,tone}){return <div className="stat-card"><div className={`stat-icon ${tone}`}><Icon size={19}/></div><p>{title}</p><strong>{value}</strong><span>{note}</span></div>}
-function StatusLine({label,value,total,color}){return <div className="status-line"><div className="status-line-top"><span>{label}</span><strong>{value}</strong></div><div className="progress-track"><div className={`progress-fill ${color}`} style={{width:`${total?value/total*100:0}%`}}/></div></div>}
-function StatusBadge({status,category}){const cls=status==='Pending'?'pending':status==='Ready'?'ready':status==='Collected'?'collected':'spares';return <span className={`badge ${cls}`}>{status==='Waiting-Spare'?'Waiting for spares':status}{status==='Ready'&&category?` · ${category}`:''}</span>}
+function StatusBadge({status,category}){const cls=status==='Pending'?'pending':status==='Ready'?'ready':status==='Collected'?'collected':status==='Replaced with new'?'replaced':'spares';return <span className={`badge ${cls}`}>{status==='Waiting-Spare'?'Waiting for spares':status}{status==='Ready'&&category?` · ${category}`:''}</span>}
 function Empty({text}){return <div className="empty"><div className="empty-icon"><ClipboardList size={22}/></div><strong>Nothing to show</strong><span>{text}</span></div>}
 
-function RecordForm({initial,itemTypes,onCreateItemType,onSave,onCancel,overlay=false}){
- const [form,setForm]=useState(()=>({jobCard:'',date:today(),model:'',itemType:'',serial:'',collectionDate:today(),destination:'',clientName:'',issue:'',status:'Pending',readyCategory:'Pending Collection',contact:'',technician:'',remarks:'',...(initial||{}),recordType:initial?.recordType==='gatePass'?'gatePass':'jobCard'}));
+function RecordForm({initial,itemTypes,onCreateItemType,onDeleteItemType,onSave,onCancel,overlay=false}){
+ const emptyForm=recordType=>({gatePassNumber:'',jobCard:'',date:today(),dateReceivedNA:false,model:'',replacementModel:'',itemType:'',serial:'',collectionDate:today(),destination:'',clientName:'',issue:'',status:'Pending',readyCategory:'Pending Collection',contact:'',technician:'',remarks:'',recordType});
+ const [form,setForm]=useState(()=>({...emptyForm('jobCard'),...(initial||{}),recordType:initial?.recordType==='gatePass'?'gatePass':'jobCard'}));
  const [busy,setBusy]=useState(false);
+ const [keepAdding,setKeepAdding]=useState(false);
+ const [formResetKey,setFormResetKey]=useState(0);
  const change=(key,value)=>setForm(current=>({...current,[key]:value}));
  const isGatePass=form.recordType==='gatePass';
  const submit=async(event)=>{
@@ -540,9 +659,14 @@ function RecordForm({initial,itemTypes,onCreateItemType,onSave,onCancel,overlay=
   setBusy(true);
   try{
    const data=isGatePass
-    ?{recordType:'gatePass',model:form.model.trim(),itemType:form.itemType.trim(),serial:form.serial.trim(),collectionDate:form.collectionDate,destination:form.destination.trim(),clientName:form.clientName.trim()}
-    :{recordType:'jobCard',jobCard:form.jobCard.trim(),date:form.date,model:form.model.trim(),itemType:form.itemType.trim(),serial:form.serial.trim(),issue:form.issue.trim(),status:form.status,readyCategory:form.status==='Ready'?form.readyCategory:'',contact:form.contact.trim(),technician:form.technician.trim(),remarks:form.remarks.trim()};
-   await onSave(data,initial?.id);
+    ?{recordType:'gatePass',gatePassNumber:form.gatePassNumber.trim(),model:form.model.trim(),itemType:form.itemType.trim(),serial:form.serial.trim(),collectionDate:form.collectionDate,destination:form.destination.trim(),clientName:form.clientName.trim()}
+    :{recordType:'jobCard',jobCard:form.jobCard.trim(),date:form.dateReceivedNA?'':form.date,dateReceivedNA:form.dateReceivedNA,model:form.model.trim(),replacementModel:form.status==='Replaced with new'?form.replacementModel.trim():'',itemType:form.itemType.trim(),serial:form.serial.trim(),issue:form.issue.trim(),status:form.status,readyCategory:form.status==='Ready'?form.readyCategory:'',contact:form.contact.trim(),technician:form.technician.trim(),remarks:form.remarks.trim()};
+   const saved=await onSave(data,initial?.id,keepAdding);
+   if(saved&&keepAdding&&!initial){
+    setForm(emptyForm(data.recordType));
+    setFormResetKey(current=>current+1);
+    window.scrollTo({top:0,behavior:'smooth'});
+   }
   }finally{setBusy(false);}
  };
  const formElement=<form className="panel record-form" onSubmit={submit}>
@@ -553,7 +677,8 @@ function RecordForm({initial,itemTypes,onCreateItemType,onSave,onCancel,overlay=
   <div className="form-section-title"><span>01</span><div><h3>{isGatePass?'Gate pass details':'Job information'}</h3><p>{isGatePass?'Collection and destination details':'Reference and product details'}</p></div></div>
   <div className="form-grid">
    {isGatePass?<>
-    <ItemTypeField itemTypes={itemTypes} value={form.itemType} onChange={value=>change('itemType',value)} onCreateItemType={onCreateItemType}/>
+    <ItemTypeField key={formResetKey} itemTypes={itemTypes} value={form.itemType} onChange={value=>change('itemType',value)} onCreateItemType={onCreateItemType} onDeleteItemType={onDeleteItemType}/>
+    <Field label="Gate pass number *"><input required value={form.gatePassNumber} onChange={event=>change('gatePassNumber',event.target.value)} placeholder="Gate pass number"/></Field>
     <Field label="Model number *"><input required value={form.model} onChange={event=>change('model',event.target.value)} placeholder="Model number"/></Field>
     <Field label="Serial number *"><input required value={form.serial} onChange={event=>change('serial',event.target.value)} placeholder="Serial number"/></Field>
     <Field label="Date of collection *"><input required type="date" value={form.collectionDate} onChange={event=>change('collectionDate',event.target.value)}/></Field>
@@ -561,8 +686,11 @@ function RecordForm({initial,itemTypes,onCreateItemType,onSave,onCancel,overlay=
     <Field label="Client name *"><input required value={form.clientName} onChange={event=>change('clientName',event.target.value)} placeholder="Client name"/></Field>
    </>:<>
     <Field label="Job card number *"><input required value={form.jobCard} onChange={event=>change('jobCard',event.target.value)} placeholder="e.g. SC-2026-001"/></Field>
-    <Field label="Date received *"><input required type="date" value={form.date} onChange={event=>change('date',event.target.value)}/></Field>
-    <ItemTypeField itemTypes={itemTypes} value={form.itemType} onChange={value=>change('itemType',value)} onCreateItemType={onCreateItemType}/>
+    <div className="field">
+     <span>Date received</span>
+     <div className="date-received-control"><input aria-label="Date received" required={!form.dateReceivedNA} disabled={form.dateReceivedNA} type="date" value={form.date} onChange={event=>change('date',event.target.value)}/><label className="date-na-toggle"><input aria-label="Date received is not available" type="checkbox" checked={form.dateReceivedNA} onChange={event=>{const checked=event.target.checked;change('dateReceivedNA',checked);if(checked)change('date','');}}/><span>N/A</span></label></div>
+    </div>
+    <ItemTypeField key={formResetKey} itemTypes={itemTypes} value={form.itemType} onChange={value=>change('itemType',value)} onCreateItemType={onCreateItemType} onDeleteItemType={onDeleteItemType}/>
     <Field label="Product model *"><input required value={form.model} onChange={event=>change('model',event.target.value)} placeholder="e.g. 65A6K"/></Field>
     <Field label="Serial number"><input value={form.serial} onChange={event=>change('serial',event.target.value)} placeholder="Enter serial number"/></Field>
     <Field label="Issue / reported fault *" wide><textarea required rows="3" value={form.issue} onChange={event=>change('issue',event.target.value)} placeholder="Describe the reported issue…"/></Field>
@@ -575,66 +703,136 @@ function RecordForm({initial,itemTypes,onCreateItemType,onSave,onCancel,overlay=
     <Field label="Customer contact *"><input required value={form.contact} onChange={event=>change('contact',event.target.value)} placeholder="Phone number"/></Field>
     <Field label="Current status *"><select value={form.status} onChange={event=>change('status',event.target.value)}>{STATUSES.map(status=><option key={status}>{status}</option>)}</select></Field>
     {form.status==='Ready'&&<Field label="Ready category *"><select value={form.readyCategory} onChange={event=>change('readyCategory',event.target.value)}>{READY_TYPES.map(category=><option key={category}>{category}</option>)}</select></Field>}
+    {form.status==='Replaced with new'&&<Field label="New item model *"><input required value={form.replacementModel} onChange={event=>change('replacementModel',event.target.value)} placeholder="Model of the item given out"/></Field>}
     <Field label="Assigned technician"><input value={form.technician} onChange={event=>change('technician',event.target.value)} placeholder="Optional"/></Field>
     <Field label="Internal remarks" wide><textarea rows="3" value={form.remarks} onChange={event=>change('remarks',event.target.value)} placeholder="Additional notes (optional)…"/></Field>
    </div>
   </>}
-  <div className="form-actions"><span className="muted tiny">Records save directly to MongoDB.</span><div className="data-form-actions">{overlay&&<button className="secondary" type="button" onClick={onCancel}>Cancel</button>}<button className="primary" disabled={busy}>{busy?'Saving…':initial?'Save changes':isGatePass?'Save gate pass':'Save job card'}</button></div></div>
+  <div className="form-actions"><div className="record-form-options">{!initial&&!overlay&&<div className="record-continue-option"><button type="button" role="switch" aria-checked={keepAdding} aria-label="Add another record after saving" className={`record-continue-toggle ${keepAdding?'enabled':''}`} onClick={()=>setKeepAdding(value=>!value)}><span/></button><span>Add another record after saving</span></div>}<span className="muted tiny">Records save directly to MongoDB.</span></div><div className="data-form-actions">{overlay&&<button className="secondary" type="button" onClick={onCancel}>Cancel</button>}<button className="primary" disabled={busy}>{busy?'Saving…':initial?'Save changes':isGatePass?'Save gate pass':'Save job card'}</button></div></div>
  </form>;
  if(overlay)return <Overlay title={`Edit ${isGatePass?'gate pass':'job card'}`} onClose={onCancel}>{formElement}</Overlay>;
  return <div className="form-page"><div className="page-intro"><div><p className="eyebrow">RECORD INTAKE</p><h1>{initial?`Update ${isGatePass?'gate pass':'job card'}`:'Register a new record'}</h1><p className="muted">Choose a record category and complete its required details.</p></div><button className="secondary" onClick={onCancel}>Cancel</button></div>{formElement}</div>;
 }
-function ItemTypeField({itemTypes,value,onChange,onCreateItemType}){
- const [creating,setCreating]=useState(false);
- const [draft,setDraft]=useState('');
+function ItemTypeField({itemTypes,value,onChange,onCreateItemType,onDeleteItemType}){
+ const [open,setOpen]=useState(false);
  const [saving,setSaving]=useState(false);
  const [error,setError]=useState('');
- const saveType=async()=>{
-  const name=draft.trim();
-  if(!name){setError('Enter an item type.');return;}
+ const [activeIndex,setActiveIndex]=useState(-1);
+ const [deletingType,setDeletingType]=useState('');
+ const [deleteBusy,setDeleteBusy]=useState(false);
+ const [deleteError,setDeleteError]=useState('');
+ const controlRef=useRef(null);
+ const name=value.trim();
+ const exactMatch=itemTypes.find(type=>type.toLowerCase()===name.toLowerCase());
+ const filteredTypes=itemTypes.filter(type=>type.toLowerCase().includes(name.toLowerCase()));
+ const canCreate=Boolean(name)&&!exactMatch;
+ useEffect(()=>{
+  const closeOnOutsideClick=event=>{
+   if(!controlRef.current?.contains(event.target))setOpen(false);
+  };
+  document.addEventListener('pointerdown',closeOnOutsideClick);
+  return()=>document.removeEventListener('pointerdown',closeOnOutsideClick);
+ },[]);
+ const selectType=type=>{
+  onChange(type);
+  setOpen(false);
+  setError('');
+  setActiveIndex(-1);
+ };
+ const createType=async()=>{
+  if(!canCreate||saving)return;
   setSaving(true);
   setError('');
   try{
    const createdName=await onCreateItemType(name);
-   onChange(createdName);
-   setDraft('');
-   setCreating(false);
+   selectType(createdName);
   }catch(createError){
-   setError(createError.message);
+   setError(createError.message||'Could not create this item type.');
   }finally{setSaving(false);}
+ };
+ const confirmDeleteType=async()=>{
+  if(!deletingType||deleteBusy)return;
+  setDeleteBusy(true);
+  setDeleteError('');
+  try{
+   await onDeleteItemType(deletingType);
+   if(value.toLowerCase()===deletingType.toLowerCase())onChange('');
+   setDeletingType('');
+   setOpen(false);
+  }catch(deleteTypeError){
+   setDeleteError(deleteTypeError.message||'Could not delete this item type.');
+  }finally{setDeleteBusy(false);}
+ };
+ const handleKeyDown=event=>{
+  if(event.key==='Escape'){setOpen(false);return;}
+  if(event.key==='ArrowDown'){
+   event.preventDefault();
+   setOpen(true);
+   setActiveIndex(index=>Math.min(index+1,filteredTypes.length-1));
+  }else if(event.key==='ArrowUp'){
+   event.preventDefault();
+   setOpen(true);
+   setActiveIndex(index=>Math.max(index-1,-1));
+  }else if(event.key==='Enter'&&open){
+   if(activeIndex>=0&&filteredTypes[activeIndex]){
+    event.preventDefault();
+    selectType(filteredTypes[activeIndex]);
+   }else if(canCreate){
+    event.preventDefault();
+    createType();
+   }else if(exactMatch){
+    event.preventDefault();
+    selectType(exactMatch);
+   }
+  }
  };
  return <div className="field">
   <span>Item type *</span>
-  <div className="item-type-control">
-   <select required value={value} onChange={event=>onChange(event.target.value)}>
-    <option value="" disabled>Select an item type</option>
-    {value&&!itemTypes.some(type=>type.toLowerCase()===value.toLowerCase())&&<option value={value}>{value}</option>}
-    {itemTypes.map(type=><option key={type} value={type}>{type}</option>)}
-   </select>
-   <button type="button" className="secondary item-type-create-trigger" onClick={()=>{setCreating(current=>!current);setError('');}}>{!creating&&<Plus size={14} />}{creating?'Cancel':'Create type'}</button>
+  <div className="item-type-autocomplete" ref={controlRef}>
+   <input required maxLength="80" role="combobox" aria-label="Item type" aria-autocomplete="list" aria-expanded={open} aria-controls="item-type-options" aria-activedescendant={open&&activeIndex>=0?`item-type-option-${activeIndex}`:undefined} value={value} placeholder="Type or select an item type" onFocus={()=>setOpen(true)} onChange={event=>{onChange(event.target.value);setOpen(true);setError('');setActiveIndex(-1);}} onKeyDown={handleKeyDown}/>
+   {open&&<div className="item-type-dropdown">
+    {canCreate&&<button type="button" className="item-type-create-option" disabled={saving} onMouseDown={event=>event.preventDefault()} onClick={createType}><Plus size={15}/><span>{saving?'Creating…':<>Create <strong>“{name}”</strong></>}</span></button>}
+    <div id="item-type-options" role="listbox" aria-label="Available item types">
+     {filteredTypes.map((type,index)=><div className="item-type-option-row" role="group" key={type}>
+      <button type="button" role="option" id={`item-type-option-${index}`} aria-selected={type.toLowerCase()===value.toLowerCase()} className={`item-type-option ${index===activeIndex?'active':''}`} onMouseDown={event=>event.preventDefault()} onClick={()=>selectType(type)}>{type}</button>
+      <button type="button" className="item-type-delete" aria-label={`Delete item type ${type}`} title={`Delete ${type}`} onMouseDown={event=>event.preventDefault()} onClick={()=>{setDeletingType(type);setDeleteError('');}}><Trash2 size={14}/></button>
+     </div>)}
+     {!filteredTypes.length&&!canCreate&&<div className="item-type-no-results">No matching item types.</div>}
+    </div>
+   </div>}
   </div>
-  {creating&&<div className="item-type-create">
-   <input value={draft} maxLength="80" aria-label="New item type" placeholder="Enter a new item type" onChange={event=>setDraft(event.target.value)} onKeyDown={event=>{if(event.key==='Enter'){event.preventDefault();saveType();}}}/>
-   <button type="button" className="secondary" disabled={saving||!draft.trim()} onClick={saveType}>{saving?'Creating…':'Create'}</button>
-  </div>}
   {error&&<p className="error" role="alert">{error}</p>}
+  {deletingType&&<Overlay title="Delete item type?" className="item-type-delete-dialog" onClose={()=>{if(!deleteBusy)setDeletingType('');}}>
+   <p className="muted">Delete <strong>{deletingType}</strong> from the available item types? Types used by existing records cannot be deleted.</p>
+   {deleteError&&<p className="error" role="alert">{deleteError}</p>}
+   <div className="delete-confirmation-actions"><button type="button" className="secondary" disabled={deleteBusy} onClick={()=>setDeletingType('')}>Cancel</button><button type="button" className="secondary danger-action" disabled={deleteBusy} onClick={confirmDeleteType}>{deleteBusy?'Deleting…':'Delete type'}</button></div>
+  </Overlay>}
  </div>;
 }
 function Field({label,wide,children}){return <label className={`field ${wide?'wide':''}`}><span>{label}</span>{children}</label>}
 
 function Overlay({title,onClose,children,className=''}){
  const onCloseRef=useRef(onClose);
+ const closeTimer=useRef(null);
+ const closingRef=useRef(false);
+ const [closing,setClosing]=useState(false);
  onCloseRef.current=onClose;
+ const handleClose=()=>{
+  if(closingRef.current)return;
+  closingRef.current=true;
+  setClosing(true);
+  closeTimer.current=window.setTimeout(()=>onCloseRef.current(),window.matchMedia('(prefers-reduced-motion: reduce)').matches?0:300);
+ };
  useEffect(()=>{
   const previousOverflow=document.body.style.overflow;
-  const closeOnEscape=event=>{if(event.key==='Escape')onCloseRef.current();};
+  const closeOnEscape=event=>{if(event.key==='Escape')handleClose();};
   document.body.style.overflow='hidden';
   document.addEventListener('keydown',closeOnEscape);
-  return()=>{document.body.style.overflow=previousOverflow;document.removeEventListener('keydown',closeOnEscape);};
+  return()=>{document.body.style.overflow=previousOverflow;document.removeEventListener('keydown',closeOnEscape);window.clearTimeout(closeTimer.current);};
  },[]);
- return <div className="overlay-backdrop" onMouseDown={event=>{if(event.target===event.currentTarget)onClose();}}>
-  <section className={`overlay-card ${className}`} role="dialog" aria-modal="true" aria-label={title}>
-   <div className="overlay-header"><h2>{title}</h2><button type="button" className="icon-btn" aria-label="Close dialog" onClick={onClose}><X size={19}/></button></div>
+ return <div className="overlay-backdrop" onMouseDown={event=>{if(event.target===event.currentTarget)handleClose();}}>
+  <section className={`overlay-card ${closing?'is-closing':''} ${className}`} role="dialog" aria-modal="true" aria-label={title}>
+   <div className="overlay-header"><h2>{title}</h2><button type="button" className="icon-btn" aria-label="Close dialog" onClick={handleClose}><X size={19}/></button></div>
    {children}
   </section>
  </div>
@@ -691,7 +889,7 @@ function AllRecordsPage({serviceRecords,serviceRecordCount,deletingRecordIds,pet
    <button type="button" className={category==='pendingCalls'?'selected':''} aria-pressed={category==='pendingCalls'} onClick={()=>setCategory('pendingCalls')}>Pending calls<span className="status-filter-count">{calls.filter(call=>call.status!=='Sorted').length}</span></button>
    <button type="button" className={category==='archiveCalls'?'selected':''} aria-pressed={category==='archiveCalls'} onClick={()=>setCategory('archiveCalls')}>Archive calls<span className="status-filter-count">{calls.filter(call=>call.status==='Sorted').length}</span></button>
   </div>
-  {category==='service'&&<RecordsPage page="records" records={serviceRecords} allCount={serviceRecordCount} deletingRecordIds={deletingRecordIds} search={search} setSearch={setSearch} recordType={recordType} setRecordType={setRecordType} loading={loading} readOnly={false} rowActionOverlay onEdit={onEdit} onDelete={onDelete}/>}
+  {category==='service'&&<RecordsPage page="records" records={serviceRecords} allCount={serviceRecordCount} deletingRecordIds={deletingRecordIds} search={search} setSearch={setSearch} recordType={recordType} setRecordType={setRecordType} loading={loading} readOnly={false} rowActionOverlay tableScrollClass="all-records-table-scroll" onEdit={onEdit} onDelete={onDelete}/>}
   {category==='pettyCash'&&<PettyCashPage entries={pettyCashEntries} fundLoads={pettyCashFundLoads} loading={pettyCashLoading} fundLoadsLoading={pettyCashFundLoadsLoading} readOnly/>}
   {category==='appliances'&&<AppliancesPage entries={appliances} loading={appliancesLoading} readOnly/>}
   {category==='receiveNotes'&&<DeliveryNotesPage entries={receiveNotes} loading={receiveNotesLoading} readOnly/>}
@@ -851,7 +1049,7 @@ function PettyCashPage({entries,fundLoads=[],loading,fundLoadsLoading=false,onSa
  </div>
 }
 
-function AppliancesPage({entries,itemTypes,onCreateItemType,loading,onSave,onDelete,readOnly=false}){
+function AppliancesPage({entries,itemTypes,onCreateItemType,onDeleteItemType,loading,onSave,onDelete,readOnly=false}){
  const emptyForm=()=>({date:today(),item:'',model:'',name:'',contact:'',location:'',issue:'',status:'Pending',technician:'',purchaseDate:''});
  const [form,setForm]=useState(emptyForm);
  const [editingId,setEditingId]=useState(null);
@@ -877,7 +1075,7 @@ function AppliancesPage({entries,itemTypes,onCreateItemType,loading,onSave,onDel
  const formElement=<form className="panel data-form" onSubmit={submit}>
   <div className="data-form-grid">
    <Field label="Date *"><input type="date" required value={form.date} onChange={event=>change('date',event.target.value)}/></Field>
-   <ItemTypeField itemTypes={itemTypes} value={form.item} onChange={value=>change('item',value)} onCreateItemType={onCreateItemType}/>
+   <ItemTypeField itemTypes={itemTypes} value={form.item} onChange={value=>change('item',value)} onCreateItemType={onCreateItemType} onDeleteItemType={onDeleteItemType}/>
    <Field label="Model *"><input required value={form.model} onChange={event=>change('model',event.target.value)} placeholder="Model number"/></Field>
    <Field label="Name *"><input required value={form.name} onChange={event=>change('name',event.target.value)} placeholder="Customer name"/></Field>
    <Field label="Contact *"><input required value={form.contact} onChange={event=>change('contact',event.target.value)} placeholder="Phone number"/></Field>
@@ -1009,7 +1207,7 @@ function CallsPage({calls,loading,view,onSave,onDelete,readOnly=false}){
  </div>
 }
 
-function RecordsPage({page,records,allCount,search,setSearch,recordType,setRecordType,loading,onEdit,onDelete,onNew,readOnly=false,rowActionOverlay=false,deletingRecordIds=new Set()}){
+function RecordsPage({page,records,allCount,search,setSearch,recordType,setRecordType,loading,onEdit,onDelete,onNew,readOnly=false,rowActionOverlay=false,deletingRecordIds=new Set(),tableScrollClass=''}){
  const title=page==='records'?'All service records':'Work status';
  const [statusFilter,setStatusFilter]=useState('All');
  const [sort,setSort]=useState('newest');
@@ -1022,8 +1220,8 @@ function RecordsPage({page,records,allCount,search,setSearch,recordType,setRecor
  const term=search.trim().toLowerCase();
  const matchingRecords=categoryRecords.filter(record=>{
    const fields=isGatePass
-    ?[record.itemType,record.model,record.serial,record.collectionDate,record.destination,record.clientName]
-    :[record.jobCard,record.date,record.itemType,record.model,record.serial,record.issue,record.contact,record.status];
+    ?[record.gatePassNumber,record.itemType,record.model,record.serial,record.collectionDate,record.destination,record.clientName]
+    :[record.jobCard,record.date,hasNoReceivedDate(record)?'N/A':'',record.itemType,record.model,record.replacementModel,record.serial,record.issue,record.contact,record.status];
    return !term||fields.some(value=>String(value??'').toLowerCase().includes(term));
  });
  const statusFilters=[
@@ -1032,6 +1230,7 @@ function RecordsPage({page,records,allCount,search,setSearch,recordType,setRecor
    {value:'Ready',label:'Ready',count:jobCards.filter(r=>r.status==='Ready').length},
    {value:'Collected',label:'Collected',count:jobCards.filter(r=>r.status==='Collected').length},
    {value:'Waiting-Spare',label:'Waiting for spares',count:jobCards.filter(r=>r.status==='Waiting-Spare').length},
+   {value:'Replaced with new',label:'Replaced with new',count:jobCards.filter(r=>r.status==='Replaced with new').length},
  ];
  const visibleRecords=page==='status'&&statusFilter!=='All'?matchingRecords.filter(r=>r.status===statusFilter):matchingRecords;
  const sortDate=record=>isGatePass?record.collectionDate:record.date;
@@ -1042,8 +1241,8 @@ function RecordsPage({page,records,allCount,search,setSearch,recordType,setRecor
   setSelectedRecord(record);
  };
  const recordDetails=record=>record.recordType==='gatePass'
- ?[['Item type',record.itemType||'Uncategorized'],['Model',record.model],['Serial number',record.serial],['Date of collection',record.collectionDate?fmt(record.collectionDate):''],['Destination',record.destination],['Client name',record.clientName],['Registered by',record.createdBy],['Updated by',record.updatedBy]]
- :[['Job card',record.jobCard],['Date received',record.date?fmt(record.date):''],['Item type',record.itemType||'Uncategorized'],['Product',record.model],['Serial number',record.serial],['Issue',record.issue],['Contact',record.contact],['Status',record.status],['Ready category',record.readyCategory],['Technician',record.technician],['Internal remarks',record.remarks],['Registered by',record.createdBy],['Updated by',record.updatedBy]].filter(([,value])=>value!==''&&value!=null);
+ ?[['Gate pass number',record.gatePassNumber],['Item type',record.itemType||'Uncategorized'],['Model',record.model],['Serial number',record.serial],['Date of collection',record.collectionDate?fmt(record.collectionDate):''],['Destination',record.destination],['Client name',record.clientName],['Registered by',record.createdBy],['Updated by',record.updatedBy]]
+ :[['Job card',record.jobCard],['Date received',receivedDateDisplay(record)],['Item type',record.itemType||'Uncategorized'],['Product',record.model],['Replacement model',record.replacementModel],['Serial number',record.serial],['Issue',record.issue],['Contact',record.contact],['Status',record.status],['Ready category',record.readyCategory],['Technician',record.technician],['Internal remarks',record.remarks],['Registered by',record.createdBy],['Updated by',record.updatedBy]].filter(([,value])=>value!==''&&value!=null);
  return <>
   <div className="page-intro">
     <div><p className="eyebrow">SERVICE REGISTER</p><h1>{title}</h1><p className="muted">{page==='records'?`${allCount} records in the register`:`${jobCards.length} job cards across all statuses`}</p></div>
@@ -1055,12 +1254,12 @@ function RecordsPage({page,records,allCount,search,setSearch,recordType,setRecor
    </div>}
   <div className="panel table-panel">
    {page==='status'&&<div className="status-filter-tabs segmented" role="group" aria-label="Filter records by status">{statusFilters.map(filter=><button key={filter.value} type="button" className={statusFilter===filter.value?'selected':''} aria-pressed={statusFilter===filter.value} onClick={()=>setStatusFilter(filter.value)}>{filter.label}<span className="status-filter-count">{filter.count}</span></button>)}</div>}
-    <div className="table-toolbar"><RegisterFilters search={search} setSearch={setSearch} sort={sort} setSort={setSort} placeholder={isGatePass?'Search model, serial, date, destination, client…':'Search job card, model, serial, contact…'} sortOptions={[{value:'newest',label:'Newest first'},{value:'oldest',label:'Oldest first'}]}/></div>
+    <div className="table-toolbar"><RegisterFilters search={search} setSearch={setSearch} sort={sort} setSort={setSort} placeholder={isGatePass?'Search gate pass, model, serial, date, destination, client…':'Search job card, model, serial, contact…'} sortOptions={[{value:'newest',label:'Newest first'},{value:'oldest',label:'Oldest first'}]}/></div>
     {loading?<div className="empty">Loading records…</div>:sorted.length===0?<Empty text={`No matching ${isGatePass?'gate pass':'job card'} records found.`}/>:
-     <div className="table-scroll">{isGatePass?<table className="gate-pass-table">
-      <thead><tr><th>Item type</th><th>Model number</th><th>Serial number</th><th>Date of collection</th><th>Destination</th><th>Client name</th><th>Registered by</th><th>Updated by</th>{!readOnly&&!rowActionOverlay&&<th>Actions</th>}</tr></thead>
+     <div className={`table-scroll ${tableScrollClass}`}>{isGatePass?<table className="gate-pass-table">
+      <thead><tr><th>Gate pass number</th><th>Item type</th><th>Model number</th><th>Serial number</th><th>Date of collection</th><th>Destination</th><th>Client name</th><th>Registered by</th><th>Updated by</th>{!readOnly&&!rowActionOverlay&&<th>Actions</th>}</tr></thead>
       <tbody>{sorted.map(r=><tr key={r.id} className={`${rowActionOverlay?'record-action-row':''} ${deletingRecordIds.has(r.id)?'is-deleting':''}`} tabIndex={rowActionOverlay?0:undefined} aria-label={rowActionOverlay?`Actions for gate pass ${r.model}`:undefined} onClick={event=>openRecordActions(event,r)} onKeyDown={event=>{if(rowActionOverlay&&event.target===event.currentTarget&&(event.key==='Enter'||event.key===' ')){event.preventDefault();setSelectedRecord(r);}}}>
-       <td>{r.itemType||'Uncategorized'}</td><td><strong>{r.model}</strong></td><td>{r.serial}</td><td>{fmt(r.collectionDate)}</td><td>{r.destination}</td><td>{r.clientName}</td>
+       <td><strong className="job-number">{r.gatePassNumber||'—'}</strong></td><td>{r.itemType||'Uncategorized'}</td><td><strong>{r.model}</strong></td><td>{r.serial}</td><td>{fmt(r.collectionDate)}</td><td>{r.destination}</td><td>{r.clientName}</td>
        <td>{r.createdBy||'—'}</td><td>{r.updatedBy||'—'}</td>
        {!readOnly&&!rowActionOverlay&&<td><div className="action-buttons"><button className="icon-btn" title="Edit gate pass" onClick={()=>onEdit(r)}><Settings size={16}/></button><button className="icon-btn danger" title="Delete gate pass" onClick={()=>onDelete(r.id)}><Trash2 size={16}/></button></div></td>}
       </tr>)}</tbody>
@@ -1068,9 +1267,9 @@ function RecordsPage({page,records,allCount,search,setSearch,recordType,setRecor
       <thead><tr><th>Job card</th><th>Date received</th><th>Item type</th><th>Product</th><th>Issue</th><th>Contact</th><th>Status</th><th>Registered by</th><th>Updated by</th>{!readOnly&&!rowActionOverlay&&<th>Actions</th>}</tr></thead>
       <tbody>{sorted.map(r=><tr key={r.id} className={`${rowActionOverlay?'record-action-row':''} ${deletingRecordIds.has(r.id)?'is-deleting':''}`} tabIndex={rowActionOverlay?0:undefined} aria-label={rowActionOverlay?`Actions for job card ${r.jobCard}`:undefined} onClick={event=>openRecordActions(event,r)} onKeyDown={event=>{if(rowActionOverlay&&event.target===event.currentTarget&&(event.key==='Enter'||event.key===' ')){event.preventDefault();setSelectedRecord(r);}}}>
        <td><strong className="job-number">{r.jobCard}</strong></td>
-       <td>{fmt(r.date)}</td>
+       <td>{receivedDateDisplay(r)}</td>
        <td>{r.itemType||'Uncategorized'}</td>
-       <td><strong>{r.model}</strong><small>{r.serial||'No serial'}</small><small>{r.technician||'Unassigned'}</small></td>
+       <td><strong>{r.model}</strong><small>{r.serial||'No serial'}</small><small>{r.technician||'Unassigned'}</small>{r.status==='Replaced with new'&&r.replacementModel&&<small>New item: {r.replacementModel}</small>}</td>
        <td className="issue-cell" title={r.issue}>{r.issue}</td>
        <td>{r.contact}</td>
        <td><StatusBadge status={r.status} category={r.readyCategory}/></td>
@@ -1082,7 +1281,7 @@ function RecordsPage({page,records,allCount,search,setSearch,recordType,setRecor
     <div className="table-foot">Showing {sorted.length} of {recordCount} {isGatePass?'gate passes':'job cards'} <span>Live updates enabled</span></div>
   </div>
   {selectedRecord&&<Overlay title={`${selectedRecord.recordType==='gatePass'?'Gate pass':'Job card'} actions`} className="service-record-actions" onClose={()=>setSelectedRecord(null)}>
-   <p className="muted">{selectedRecord.recordType==='gatePass'?`${selectedRecord.model} · ${selectedRecord.serial}`:`${selectedRecord.jobCard} · ${selectedRecord.model}`}</p>
+   <p className="muted">{selectedRecord.recordType==='gatePass'?`${selectedRecord.gatePassNumber||'No gate pass number'} · ${selectedRecord.model} · ${selectedRecord.serial}`:`${selectedRecord.jobCard} · ${selectedRecord.model}`}</p>
    <div className="service-record-action-buttons">
     <button type="button" className="secondary" onClick={()=>{setViewingRecord(selectedRecord);setSelectedRecord(null);}}><Eye size={16}/> View</button>
     <button type="button" className="secondary" onClick={()=>{setSelectedRecord(null);onEdit(selectedRecord);}}><Settings size={16}/> Edit</button>
@@ -1144,13 +1343,13 @@ function Reports({records,appliances,invoices,pettyCashEntries,pettyCashFundLoad
  const expensesTotalCents=periodExpenses.reduce((sum,entry)=>sum+Math.round(Number(entry.amount||0)*100),0);
  const cashBalanceCents=pettyCashFundLoads.reduce((sum,load)=>load.date<range.end?sum+Math.round(Number(load.amount||0)*100):sum,0)-pettyCashEntries.reduce((sum,entry)=>entry.date<range.end?sum+Math.round(Number(entry.amount||0)*100):sum,0);
  const financeRows=[
-  ...periodInvoices.map(invoice=>({id:`invoice-${invoice.id}`,date:invoice.invoiceDate,category:'Invoice (not a payment)',details:`${invoice.invoiceNumber} · ${invoice.clientName}`,amountCents:Math.round(Number(invoice.total||0)*100)})),
+  ...periodInvoices.map(invoice=>({id:`invoice-${invoice.id}`,date:invoice.invoiceDate,category:'Invoice (not a payment)',details:`${invoice.invoiceNumber} · ${invoice.clientName} · ${invoice.paymentStatus||'Pending Payment'}`,amountCents:Math.round(Number(invoice.total||0)*100)})),
   ...periodFundLoads.map(load=>({id:`fund-${load.id}`,date:load.date,category:'Funds loaded',details:'Petty-cash funds set aside',amountCents:Math.round(Number(load.amount||0)*100)})),
   ...periodExpenses.map(entry=>({id:`expense-${entry.id}`,date:entry.date,category:'Expense',details:entry.whereUsed,amountCents:-Math.round(Number(entry.amount||0)*100)})),
  ].sort((a,b)=>a.date.localeCompare(b.date)||a.category.localeCompare(b.category)||a.id.localeCompare(b.id));
  const reportCount=category==='ward'?inWard.length+outWard.length:category==='homeAppliances'?applianceRows.length:financeRows.length;
  const reportTitle=category==='ward'?'Ward report':category==='homeAppliances'?'Home appliances':'Finance';
- const reportNote=category==='ward'?'IN WARD uses job-card registration dates; OUT WARD uses gate-pass collection dates. Quantity is one per recorded item.':category==='homeAppliances'?'Home appliance entries are grouped by their registration date. Quantity is one per record.':'Invoice values are amounts invoiced, not confirmed payments. Petty-cash balance is cumulative through the selected period end.';
+ const reportNote=category==='ward'?'IN WARD uses job-card registration dates; OUT WARD uses gate-pass collection dates. Quantity is one per recorded item.':category==='homeAppliances'?'Home appliance entries are grouped by their registration date. Quantity is one per record.':'Invoice values are amounts invoiced, not confirmed payments; paid and pending statuses are shown separately. Petty-cash balance is cumulative through the selected period end.';
  const exportData=()=>{
   if(category==='ward'){
    return {headers:['Ward','Date','Items','Model','Serial','Qty'],data:[
@@ -1211,7 +1410,7 @@ function Reports({records,appliances,invoices,pettyCashEntries,pettyCashFundLoad
    {category==='homeAppliances'&&<HomeApplianceReportTable records={applianceRows} loading={appliancesLoading}/>}
    {category==='finance'&&<>
     <div className="stats-grid report-stats">
-     <Stat title="Total invoiced" value={invoicesLoading?'…':fmtKes(invoiceTotalCents/100)} note={`${periodInvoices.length} invoices · payment status not tracked`} icon={FileText} tone="navy"/>
+     <Stat title="Total invoiced" value={invoicesLoading?'…':fmtKes(invoiceTotalCents/100)} note={`${periodInvoices.length} invoices · paid and pending statuses tracked`} icon={FileText} tone="navy"/>
      <Stat title="Funds loaded" value={fundLoadsLoading?'…':fmtKes(fundsTotalCents/100)} note={`${periodFundLoads.length} fund loads`} icon={Wallet} tone="green"/>
      <Stat title="Petty-cash expenses" value={pettyCashLoading?'…':fmtKes(expensesTotalCents/100)} note={`${periodExpenses.length} expenses`} icon={Activity} tone="amber"/>
      <Stat title="Petty-cash balance" value={pettyCashLoading||fundLoadsLoading?'…':fmtKes(cashBalanceCents/100)} note="Cumulative through period end" icon={Wallet} tone={cashBalanceCents<0?'purple':'green'}/>

@@ -9,6 +9,8 @@ import express from 'express';
 import mongoose from 'mongoose';
 import { createServer } from 'node:http';
 import { Server } from 'socket.io';
+import cookieParser from 'cookie-parser';
+import jwt from 'jsonwebtoken';
 import { createGoogleSheetsBackup } from './googleSheetsBackup.js';
 
 dotenv.config({ path: new URL('.env', import.meta.url) });
@@ -31,16 +33,31 @@ const firebaseApp = getApps().length
       projectId: process.env.FIREBASE_PROJECT_ID,
     });
 const firebaseAuth = getAuth(firebaseApp);
+const jwtSecret = process.env.JWT_SECRET || (process.env.NODE_ENV === 'production'
+  ? ''
+  : randomBytes(48).toString('hex'));
+if (!jwtSecret) throw new Error('JWT_SECRET is required in production.');
+const jwtExpiresIn = process.env.JWT_EXPIRES_IN || '12h';
+const jwtIssuer = 'service-centre-api';
+const jwtAudience = 'service-centre-client';
+const sessionCookieName = 'service_centre_session';
 
 const recordSchema = new mongoose.Schema({
   recordType: { type: String, enum: ['jobCard', 'gatePass'], default: 'jobCard' },
+  gatePassNumber: { type: String, default: '', trim: true, required() { return this.recordType === 'gatePass'; } },
   jobCard: { type: String, default: '', trim: true, required() { return this.recordType !== 'gatePass'; } },
   itemType: { type: String, default: 'Uncategorized', trim: true, maxlength: 80 },
+  dateReceivedNA: { type: Boolean, default: false },
   date: {
     type: String,
     default: '',
-    required() { return this.recordType !== 'gatePass'; },
-    validate: { validator: (value) => !value || /^\d{4}-\d{2}-\d{2}$/.test(value), message: 'Date must use YYYY-MM-DD format.' },
+    required() { return this.recordType !== 'gatePass' && !this.dateReceivedNA; },
+    validate: {
+      validator(value) {
+        return this.dateReceivedNA ? !value : !value || /^\d{4}-\d{2}-\d{2}$/.test(value);
+      },
+      message: 'Date must use YYYY-MM-DD format unless marked N/A.',
+    },
   },
   model: { type: String, required: true, trim: true },
   serial: { type: String, default: '', trim: true, required() { return this.recordType === 'gatePass'; } },
@@ -55,10 +72,11 @@ const recordSchema = new mongoose.Schema({
   issue: { type: String, default: '', trim: true, required() { return this.recordType !== 'gatePass'; } },
   status: {
     type: String,
-    enum: ['Pending', 'Ready', 'Waiting-Spare', 'Collected'],
+    enum: ['Pending', 'Ready', 'Waiting-Spare', 'Collected', 'Replaced with new'],
     default() { return this.recordType === 'gatePass' ? undefined : 'Pending'; },
     required() { return this.recordType !== 'gatePass'; },
   },
+  replacementModel: { type: String, default: '', trim: true, required() { return this.recordType !== 'gatePass' && this.status === 'Replaced with new'; } },
   readyCategory: { type: String, enum: ['', 'Pending Collection', 'Collected'], default: '' },
   contact: { type: String, default: '', trim: true, required() { return this.recordType !== 'gatePass'; } },
   technician: { type: String, default: '', trim: true },
@@ -66,6 +84,11 @@ const recordSchema = new mongoose.Schema({
   createdBy: { type: String, default: '', trim: true },
   updatedBy: { type: String, default: '', trim: true },
 }, { timestamps: true, versionKey: false });
+
+recordSchema.index(
+  { jobCard: 1 },
+  { unique: true, partialFilterExpression: { jobCard: { $type: 'string', $gt: '' } }, name: 'unique_job_card_number' },
+);
 
 const ServiceRecord = mongoose.model('ServiceRecord', recordSchema);
 
@@ -162,6 +185,7 @@ const invoiceLineSchema = new mongoose.Schema({
 
 const invoiceSchema = new mongoose.Schema({
   invoiceNumber: { type: String, required: true, unique: true, trim: true },
+  paymentStatus: { type: String, enum: ['Pending Payment', 'Already Paid'], default: 'Pending Payment' },
   invoiceDate: { type: String, required: true, match: /^\d{4}-\d{2}-\d{2}$/ },
   dueDate: { type: String, default: '', match: /^$|^\d{4}-\d{2}-\d{2}$/ },
   clientName: { type: String, required: true, trim: true, maxlength: 120 },
@@ -204,30 +228,86 @@ const Invoice = mongoose.model('Invoice', invoiceSchema);
 const googleSheetsBackup = createGoogleSheetsBackup(mongoose);
 const app = express();
 const httpServer = createServer(app);
-const io = new Server(httpServer, { cors: { origin: origins, methods: ['GET', 'POST', 'PUT', 'DELETE'] } });
+const io = new Server(httpServer, { cors: { origin: origins, methods: ['GET', 'POST', 'PUT', 'DELETE'], credentials: true } });
 const pettyCashDeleteChallenges = new Map();
 const pettyCashDeleteChallengeTtl = 5 * 60 * 1000;
 
-app.use(cors({ origin: origins }));
+app.use(cors({ origin: origins, credentials: true }));
 app.use(express.json({ limit: '32kb' }));
+app.use(cookieParser());
 app.get('/health', (_req, res) => res.json({ status: 'ok' }));
 
-app.use('/api', async (req, res, next) => {
+app.post('/auth/session', async (req, res) => {
   const match = req.headers.authorization?.match(/^Bearer (.+)$/);
-  if (!match) return res.status(401).json({ error: 'Authentication required.' });
+  if (!match) return res.status(401).json({ error: 'Firebase authentication required.' });
   try {
-    req.user = await firebaseAuth.verifyIdToken(match[1]);
-    next();
+    const firebaseUser = await firebaseAuth.verifyIdToken(match[1]);
+    const token = jwt.sign({
+      uid: firebaseUser.uid,
+      email: firebaseUser.email || '',
+      name: firebaseUser.name || firebaseUser.email?.split('@')[0] || '',
+      auth_time: firebaseUser.auth_time,
+    }, jwtSecret, {
+      subject: firebaseUser.uid,
+      issuer: jwtIssuer,
+      audience: jwtAudience,
+      expiresIn: jwtExpiresIn,
+    });
+    res.cookie(sessionCookieName, token, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
+      maxAge: 12 * 60 * 60 * 1000,
+      path: '/',
+    });
+    res.json({ token, expiresIn: jwtExpiresIn });
   } catch {
     res.status(401).json({ error: 'Invalid or expired Firebase token.' });
   }
 });
 
+app.post('/auth/logout', (_req, res) => {
+  res.clearCookie(sessionCookieName, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
+    path: '/',
+  });
+  res.status(204).end();
+});
+
+app.use('/api', async (req, res, next) => {
+  const match = req.headers.authorization?.match(/^Bearer (.+)$/);
+  const candidates = [
+    match?.[1],
+    req.cookies?.[sessionCookieName],
+  ].filter(Boolean);
+  if (!candidates.length) return res.status(401).json({ error: 'Authentication required.', code: 'AUTHENTICATION_REQUIRED' });
+  try {
+    for (const candidate of candidates) {
+      try {
+        req.user = jwt.verify(candidate, jwtSecret, { issuer: jwtIssuer, audience: jwtAudience });
+        return next();
+      } catch {}
+    }
+    req.user = await firebaseAuth.verifyIdToken(candidates[0]);
+    next();
+  } catch {
+    res.status(401).json({ error: 'Invalid or expired authentication token.', code: 'AUTHENTICATION_REQUIRED' });
+  }
+});
+
 io.use(async (socket, next) => {
   try {
-    const token = socket.handshake.auth?.token;
+    const cookieHeader = socket.handshake.headers.cookie || '';
+    const cookieMatch = cookieHeader.match(new RegExp(`(?:^|;\\s*)${sessionCookieName}=([^;]+)`));
+    const token = socket.handshake.auth?.token || (cookieMatch ? decodeURIComponent(cookieMatch[1]) : null);
     if (!token) throw new Error('Authentication required.');
-    socket.data.user = await firebaseAuth.verifyIdToken(token);
+    try {
+      socket.data.user = jwt.verify(token, jwtSecret, { issuer: jwtIssuer, audience: jwtAudience });
+    } catch {
+      socket.data.user = await firebaseAuth.verifyIdToken(token);
+    }
     next();
   } catch {
     next(new Error('Unauthorized'));
@@ -263,6 +343,14 @@ function serialize(record) {
   };
 }
 
+async function jobCardNumberExists(value, excludeId) {
+  const jobCard = typeof value === 'string' ? value.trim() : '';
+  if (!jobCard) return false;
+  const filter = { jobCard };
+  if (excludeId) filter._id = { $ne: excludeId };
+  return Boolean(await ServiceRecord.exists(filter));
+}
+
 function requestFields(body, fields) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
     const error = new Error('Request body must be a JSON object.');
@@ -296,6 +384,7 @@ async function markMatchingJobCardsCollected(gatePass, actor) {
   for (const jobCard of matchingJobCards) {
     jobCard.status = 'Collected';
     jobCard.readyCategory = '';
+    jobCard.replacementModel = '';
     jobCard.updatedBy = usernameFor(actor);
     await jobCard.save();
     await queueGoogleSheetsBackup('jobCard', jobCard);
@@ -363,10 +452,31 @@ app.post('/api/item-types', route(async (req, res) => {
   res.status(201).json({ name: itemType.name });
 }));
 
+app.delete('/api/item-types/:name', route(async (req, res) => {
+  const name = typeof req.params.name === 'string' ? req.params.name.trim() : '';
+  if (!name) return res.status(400).json({ error: 'Item type is required.' });
+  const pattern = exactMatchPattern(name);
+  const [serviceRecord, appliance] = await Promise.all([
+    ServiceRecord.exists({ itemType: { $regex: pattern } }),
+    HomeAppliance.exists({ item: { $regex: pattern } }),
+  ]);
+  if (serviceRecord || appliance) {
+    return res.status(409).json({ error: 'This item type is used by existing records and cannot be deleted.' });
+  }
+  const deletedType = await ItemType.findOneAndDelete({ normalizedName: name.toLowerCase() });
+  if (!deletedType) return res.status(404).json({ error: 'Item type not found.' });
+  io.emit('item-types:changed');
+  res.status(204).end();
+}));
+
 app.post('/api/records', route(async (req, res) => {
   const actor = usernameFor(req.user);
+  const fields = requestFields(req.body, ['recordType', 'gatePassNumber', 'jobCard', 'itemType', 'date', 'dateReceivedNA', 'model', 'replacementModel', 'serial', 'collectionDate', 'destination', 'clientName', 'issue', 'status', 'readyCategory', 'contact', 'technician', 'remarks']);
+  if (fields.recordType !== 'gatePass' && await jobCardNumberExists(fields.jobCard)) {
+    return res.status(409).json({ error: 'Job card number already exists. Enter a unique job card number.' });
+  }
   const record = await ServiceRecord.create({
-    ...requestFields(req.body, ['recordType', 'jobCard', 'itemType', 'date', 'model', 'serial', 'collectionDate', 'destination', 'clientName', 'issue', 'status', 'readyCategory', 'contact', 'technician', 'remarks']),
+    ...fields,
     createdBy: actor,
     updatedBy: actor,
   });
@@ -380,7 +490,13 @@ app.put('/api/records/:id', route(async (req, res) => {
   if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ error: 'Invalid record ID.' });
   const record = await ServiceRecord.findById(req.params.id);
   if (!record) return res.status(404).json({ error: 'Record not found.' });
-  record.set(requestFields(req.body, ['recordType', 'jobCard', 'itemType', 'date', 'model', 'serial', 'collectionDate', 'destination', 'clientName', 'issue', 'status', 'readyCategory', 'contact', 'technician', 'remarks']));
+  const changes = requestFields(req.body, ['recordType', 'gatePassNumber', 'jobCard', 'itemType', 'date', 'dateReceivedNA', 'model', 'replacementModel', 'serial', 'collectionDate', 'destination', 'clientName', 'issue', 'status', 'readyCategory', 'contact', 'technician', 'remarks']);
+  const recordType = changes.recordType ?? record.recordType;
+  const jobCard = changes.jobCard ?? record.jobCard;
+  if (recordType !== 'gatePass' && await jobCardNumberExists(jobCard, record._id)) {
+    return res.status(409).json({ error: 'Job card number already exists. Enter a unique job card number.' });
+  }
+  record.set(changes);
   record.updatedBy = usernameFor(req.user);
   await record.save();
   const collectedJobCards = record.recordType === 'gatePass' ? await markMatchingJobCardsCollected(record, req.user) : [];
@@ -534,10 +650,13 @@ registerCrudRoutes('/api/calls', CallRecord, ['callerName', 'recordedDate', 'rec
 registerCrudRoutes('/api/receive-notes', ReceiveNote, ['location', 'deliveryDate', 'item', 'model', 'serial'], 'receive-notes:changed', 'Delivery note', {
   backupEntityType: 'receiveNote',
 });
-registerCrudRoutes('/api/invoices', Invoice, ['invoiceDate', 'dueDate', 'clientName', 'clientContact', 'clientEmail', 'billingAddress', 'paymentTerms', 'bankName', 'payBillNumber', 'accountNumber', 'currency', 'taxRate', 'lineItems'], 'invoices:changed', 'Invoice', {
+registerCrudRoutes('/api/invoices', Invoice, ['paymentStatus', 'invoiceDate', 'dueDate', 'clientName', 'clientContact', 'clientEmail', 'billingAddress', 'paymentTerms', 'bankName', 'payBillNumber', 'accountNumber', 'currency', 'taxRate', 'lineItems'], 'invoices:changed', 'Invoice', {
   updateResource: async (id, changes, user) => {
     const invoice = await Invoice.findById(id);
     if (!invoice) return null;
+    if (invoice.paymentStatus === 'Already Paid' && changes.paymentStatus === 'Pending Payment') {
+      throw Object.assign(new Error('A paid invoice cannot be changed back to pending payment.'), { statusCode: 409 });
+    }
     invoice.set(changes);
     invoice.updatedBy = usernameFor(user);
     return invoice.save();
@@ -547,8 +666,11 @@ registerCrudRoutes('/api/invoices', Invoice, ['invoiceDate', 'dueDate', 'clientN
 
 app.use((error, _req, res, _next) => {
   console.error(error);
-  const status = error instanceof mongoose.Error.ValidationError ? 400 : error.statusCode || 500;
-  const message = status >= 400 && status < 500 ? error.message : 'Internal server error.';
+  const duplicateJobCardNumber = error.code === 11000 && error.keyPattern?.jobCard;
+  const status = duplicateJobCardNumber ? 409 : error instanceof mongoose.Error.ValidationError ? 400 : error.statusCode || 500;
+  const message = duplicateJobCardNumber
+    ? 'Job card number already exists. Enter a unique job card number.'
+    : status >= 400 && status < 500 ? error.message : 'Internal server error.';
   res.status(status).json({ error: message });
 });
 
@@ -559,6 +681,14 @@ async function start() {
   await mongoose.connect(process.env.MONGODB_URI, {
     serverSelectionTimeoutMS: Number(process.env.MONGODB_SERVER_SELECTION_TIMEOUT_MS || 10000),
   });
+  try {
+    await ServiceRecord.createIndexes();
+  } catch (error) {
+    if (error.code === 11000) {
+      throw new Error('Could not enforce unique job card numbers because duplicate numbers already exist in MongoDB. Resolve the duplicates and restart the API.');
+    }
+    throw error;
+  }
   console.log(`MongoDB connected: ${mongoose.connection.name}`);
   await googleSheetsBackup.backfill([
     { entityType: 'jobCard', model: ServiceRecord, filter: { recordType: { $ne: 'gatePass' } } },

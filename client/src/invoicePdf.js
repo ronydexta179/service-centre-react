@@ -130,6 +130,7 @@ export async function createInvoicePdf(invoice) {
     `Invoice date: ${dateText(invoice.invoiceDate)}`,
     ...(invoice.dueDate ? [`Due date: ${dateText(invoice.dueDate)}`] : []),
     `Currency: ${invoice.currency || 'KES'}`,
+    `Payment: ${invoice.paymentStatus || 'Pending Payment'}`,
   ];
   invoiceDetails.forEach((detail) => {
     text(detail, margin + 280, invoiceBottom, regular, 9);

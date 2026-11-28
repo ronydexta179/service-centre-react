@@ -4,13 +4,13 @@ import { resolve } from 'node:path';
 const sheetDefinitions = {
   jobCard: {
     title: 'Job Cards',
-    columns: ['Mongo ID', 'Job Card', 'Date', 'Model', 'Serial', 'Issue', 'Status', 'Ready Category', 'Contact', 'Technician', 'Remarks', 'Item Type'],
-    values: (id, record) => [id, record.jobCard, record.date, record.model, record.serial, record.issue, record.status, record.readyCategory, record.contact, record.technician, record.remarks, record.itemType || 'Uncategorized'],
+    columns: ['Mongo ID', 'Job Card', 'Date', 'Model', 'Serial', 'Issue', 'Status', 'Ready Category', 'Contact', 'Technician', 'Remarks', 'Item Type', 'Replacement Model'],
+    values: (id, record) => [id, record.jobCard, record.dateReceivedNA ? 'N/A' : record.date, record.model, record.serial, record.issue, record.status, record.readyCategory, record.contact, record.technician, record.remarks, record.itemType || 'Uncategorized', record.replacementModel || ''],
   },
   gatePass: {
     title: 'Gate Passes',
-    columns: ['Mongo ID', 'Model', 'Serial', 'Collection Date', 'Destination', 'Client Name', 'Item Type'],
-    values: (id, record) => [id, record.model, record.serial, record.collectionDate, record.destination, record.clientName, record.itemType || 'Uncategorized'],
+    columns: ['Mongo ID', 'Gate Pass Number', 'Model', 'Serial', 'Collection Date', 'Destination', 'Client Name', 'Item Type'],
+    values: (id, record) => [id, record.gatePassNumber, record.model, record.serial, record.collectionDate, record.destination, record.clientName, record.itemType || 'Uncategorized'],
   },
   pettyCashEntry: {
     title: 'Petty Cash Entries',
@@ -39,7 +39,7 @@ const sheetDefinitions = {
   },
   invoice: {
     title: 'Invoices',
-    columns: ['Mongo ID', 'Invoice Number', 'Invoice Date', 'Due Date', 'Client Name', 'Client Contact', 'Client Email', 'Billing Address', 'Payment Terms', 'Currency', 'Line Items', 'Subtotal', 'VAT Rate (%)', 'VAT Amount', 'Total', 'Bank', 'PayBill', 'Account'],
+    columns: ['Mongo ID', 'Invoice Number', 'Invoice Date', 'Due Date', 'Client Name', 'Client Contact', 'Client Email', 'Billing Address', 'Payment Terms', 'Currency', 'Line Items', 'Subtotal', 'VAT Rate (%)', 'VAT Amount', 'Total', 'Bank', 'PayBill', 'Account', 'Payment Status'],
     values: (id, invoice) => [
       id,
       invoice.invoiceNumber,
@@ -59,6 +59,7 @@ const sheetDefinitions = {
       invoice.bankName,
       invoice.payBillNumber,
       invoice.accountNumber,
+      invoice.paymentStatus || 'Pending Payment',
     ],
   },
 };
