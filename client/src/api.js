@@ -1,6 +1,9 @@
 import { io } from 'socket.io-client';
 
-const apiUrl = (import.meta.env.VITE_API_URL || 'http://localhost:3001').replace(/\/$/, '');
+const defaultApiUrl = import.meta.env.DEV
+  ? 'http://localhost:3001'
+  : 'https://service-centre-server.onrender.com';
+const apiUrl = (import.meta.env.VITE_API_URL || defaultApiUrl).replace(/\/$/, '');
 let sessionToken = '';
 let sessionUserUid = '';
 let sessionRefreshPromise = null;

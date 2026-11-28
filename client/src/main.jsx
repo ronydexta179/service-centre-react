@@ -1,10 +1,16 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { EmailAuthProvider, GoogleAuthProvider, onAuthStateChanged, reauthenticateWithCredential, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, signInWithPopup, signOut, updateProfile } from 'firebase/auth';
 import { Activity, Archive, BarChart3, Bell, CalendarDays, Check, ChevronDown, ClipboardList, Clock3, Download, Eye, EyeOff, FilePlus2, FileText, Filter, LayoutDashboard, LogOut, Menu, Package, Phone, Plus, Search, Settings, ShieldCheck, Trash2, Wallet, Wrench, X } from 'lucide-react';
 import { auth, firebaseConfigured } from './firebase';
 import { apiRequest, clearSession, connectRealtime, createSession } from './api';
+import { BULK_RECORD_CONFIGS } from './bulkRecordConfig';
 import './styles.css';
+
+const LazyBulkRecordTools = lazy(() => import('./BulkRecordTools').then(module => ({ default: module.BulkRecordTools })));
+function BulkRecordTools(props) {
+ return <Suspense fallback={<div className="bulk-tools-launch"><button type="button" className="secondary" disabled>Loading bulk tools…</button></div>}><LazyBulkRecordTools {...props}/></Suspense>;
+}
 
 const STATUSES = ['Pending', 'Ready', 'Waiting-Spare', 'Collected', 'Replaced with new'];
 const APPLIANCE_STATUSES = ['Pending', 'Ready', 'Waiting-Spare'];
@@ -263,6 +269,16 @@ function App(){
    return saved;
   }catch(e){notify(`Save failed: ${e.message}`,'error');return null;}
  };
+ const bulkSaveRecord=async(data,id)=>{
+  const response=await apiRequest(user,id?`/api/records/${id}`:'/api/records',{method:id?'PUT':'POST',body:data});
+  const {collectedJobCards=[],...saved}=response;
+  const collectedById=new Map(collectedJobCards.map(record=>[record.id,record]));
+  setRecords(current=>{
+   const updated=current.map(record=>collectedById.get(record.id)||record);
+   return id?updated.map(record=>record.id===saved.id?saved:record):[saved,...updated.filter(record=>record.id!==saved.id)];
+  });
+  return saved;
+ };
   const saveInvoice=async(data,id)=>{
   try{
     const saved=await apiRequest(user,id?`/api/invoices/${id}`:'/api/invoices',{method:id?'PUT':'POST',body:data});
@@ -299,6 +315,15 @@ function App(){
    notify(`${label} ${id?'updated':'added'} successfully.`);
    return true;
   }catch(e){notify(`Could not save ${label.toLowerCase()}: ${e.message}`,'error');return false;}
+ };
+ const bulkSaveResource=async(path,data,id)=>{
+  const saved=await apiRequest(user,id?`${path}/${id}`:path,{method:id?'PUT':'POST',body:data});
+  const updateEntries=setter=>setter(current=>id
+   ?current.map(entry=>entry.id===saved.id?saved:entry)
+   :[saved,...current.filter(entry=>entry.id!==saved.id)]);
+  if(path==='/api/appliances')updateEntries(setAppliances);
+  if(path==='/api/receive-notes')updateEntries(setReceiveNotes);
+  return saved;
  };
  const removeResource=async(path,label,id)=>{
   if(!await confirmDelete(`Delete this ${label.toLowerCase()} permanently?`))return false;
@@ -352,11 +377,11 @@ function App(){
    <div className="content">
     {page==='dashboard'&&<Dashboard records={records} counts={counts} loading={loading} setPage={setPage} setSearch={setSearch} onEdit={r=>setEditing(r)}/>}
     {page==='new'&&<RecordForm initial={editing} itemTypes={itemTypes} onCreateItemType={createItemType} onDeleteItemType={deleteItemType} onSave={saveRecord} onCancel={()=>{setEditing(null);setPage('records')}}/>}
-    {page==='records'&&<AllRecordsPage serviceRecords={records} serviceRecordCount={records.length} deletingRecordIds={deletingRecordIds} pettyCashEntries={pettyCashEntries} pettyCashFundLoads={pettyCashFundLoads} appliances={appliances} receiveNotes={receiveNotes} calls={calls} pettyCashLoading={pettyCashLoading} pettyCashFundLoadsLoading={pettyCashFundLoadsLoading} appliancesLoading={appliancesLoading} receiveNotesLoading={receiveNotesLoading} callsLoading={callsLoading} search={search} setSearch={setSearch} recordType={recordType} setRecordType={setRecordType} loading={loading} onEdit={record=>setEditing(record)} onDelete={removeRecord}/>}
+    {page==='records'&&<AllRecordsPage serviceRecords={records} serviceRecordCount={records.length} deletingRecordIds={deletingRecordIds} pettyCashEntries={pettyCashEntries} pettyCashFundLoads={pettyCashFundLoads} appliances={appliances} receiveNotes={receiveNotes} calls={calls} pettyCashLoading={pettyCashLoading} pettyCashFundLoadsLoading={pettyCashFundLoadsLoading} appliancesLoading={appliancesLoading} receiveNotesLoading={receiveNotesLoading} callsLoading={callsLoading} search={search} setSearch={setSearch} recordType={recordType} setRecordType={setRecordType} loading={loading} onEdit={record=>setEditing(record)} onDelete={removeRecord} onBulkSaveRecord={bulkSaveRecord} onBulkSaveAppliance={(data,id)=>bulkSaveResource('/api/appliances',data,id)} onBulkSaveDeliveryNote={(data,id)=>bulkSaveResource('/api/receive-notes',data,id)}/>}
     {page==='status'&&<RecordsPage page="status" records={records} allCount={records.length} search={search} setSearch={setSearch} recordType={recordType} setRecordType={setRecordType} loading={loading} onEdit={r=>setEditing(r)} onDelete={removeRecord} onNew={()=>{setEditing(null);setPage('new')}}/>}
     {page==='finance'&&<FinancePage entries={pettyCashEntries} fundLoads={pettyCashFundLoads} pettyCashLoading={pettyCashLoading} fundLoadsLoading={pettyCashFundLoadsLoading} invoices={invoices} invoicesLoading={invoicesLoading} onSaveEntry={(entry,id)=>saveResource('/api/petty-cash','Petty cash entry',entry,id)} onDeleteEntry={removeVerifiedPettyCashResource} onCreateDeleteChallenge={createPettyCashDeleteChallenge} onLoadFunds={(data,id)=>saveResource('/api/petty-cash/loads','Petty cash fund load',data,id)} onSaveInvoice={saveInvoice} onUpdateInvoicePayment={updateInvoicePayment}/>}
-    {page==='appliances'&&<AppliancesPage entries={appliances} itemTypes={itemTypes} onCreateItemType={createItemType} onDeleteItemType={deleteItemType} loading={appliancesLoading} onSave={(entry,id)=>saveResource('/api/appliances','Home appliance entry',entry,id)} onDelete={id=>removeResource('/api/appliances','Home appliance entry',id)}/>}
-    {page==='receiveNotes'&&<DeliveryNotesPage entries={receiveNotes} loading={receiveNotesLoading} onSave={(note,id)=>saveResource('/api/receive-notes','Delivery note',note,id)} onDelete={id=>removeResource('/api/receive-notes','Delivery note',id)}/>}
+    {page==='appliances'&&<AppliancesPage entries={appliances} itemTypes={itemTypes} onCreateItemType={createItemType} onDeleteItemType={deleteItemType} loading={appliancesLoading} onSave={(entry,id)=>saveResource('/api/appliances','Home appliance entry',entry,id)} onDelete={id=>removeResource('/api/appliances','Home appliance entry',id)} onBulkSave={(data,id)=>bulkSaveResource('/api/appliances',data,id)}/>}
+    {page==='receiveNotes'&&<DeliveryNotesPage entries={receiveNotes} loading={receiveNotesLoading} onSave={(note,id)=>saveResource('/api/receive-notes','Delivery note',note,id)} onDelete={id=>removeResource('/api/receive-notes','Delivery note',id)} onBulkSave={(data,id)=>bulkSaveResource('/api/receive-notes',data,id)}/>}
     {page==='pendingCalls'&&<CallsPage calls={calls} loading={callsLoading} view="pending" onSave={(call,id)=>saveResource('/api/calls','Call',call,id)} onDelete={id=>removeResource('/api/calls','Call',id)}/>}
     {page==='reports'&&<Reports records={records} appliances={appliances} invoices={invoices} pettyCashEntries={pettyCashEntries} pettyCashFundLoads={pettyCashFundLoads} loading={loading} appliancesLoading={appliancesLoading} invoicesLoading={invoicesLoading} pettyCashLoading={pettyCashLoading} fundLoadsLoading={pettyCashFundLoadsLoading}/>}
     {editing&&page!=='new'&&<RecordForm initial={editing} itemTypes={itemTypes} onCreateItemType={createItemType} onDeleteItemType={deleteItemType} onSave={saveRecord} onCancel={()=>setEditing(null)} overlay/>}
@@ -617,7 +642,7 @@ function InvoiceDocument({invoice}){
 }
 
 function Dashboard({records,counts,loading,setPage,setSearch,onEdit}){
- const jobs=records.filter(r=>r.recordType!=='gatePass'); const recent=jobs; const week=jobs.filter(r=>hasNoReceivedDate(r)||isSameWeek(r.date)); const month=jobs.filter(r=>hasNoReceivedDate(r)||isSameMonth(r.date)); const weekCounts=summarizeJobStatuses(week); const monthCounts=summarizeJobStatuses(month);
+ const jobs=records.filter(r=>r.recordType!=='gatePass'); const recent=[...jobs].sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||''))); const week=jobs.filter(r=>hasNoReceivedDate(r)||isSameWeek(r.date)); const month=jobs.filter(r=>hasNoReceivedDate(r)||isSameMonth(r.date)); const weekCounts=summarizeJobStatuses(week); const monthCounts=summarizeJobStatuses(month);
  return <>
   <div className="welcome-row">
    <div><p className="eyebrow">OVERVIEW</p><p className="muted">Track repair records, follow up pending work and monitor collections.</p></div>
@@ -645,7 +670,6 @@ function Dashboard({records,counts,loading,setPage,setSearch,onEdit}){
 }
 function StatusBadge({status,category}){const cls=status==='Pending'?'pending':status==='Ready'?'ready':status==='Collected'?'collected':status==='Replaced with new'?'replaced':'spares';return <span className={`badge ${cls}`}>{status==='Waiting-Spare'?'Waiting for spares':status}{status==='Ready'&&category?` · ${category}`:''}</span>}
 function Empty({text}){return <div className="empty"><div className="empty-icon"><ClipboardList size={22}/></div><strong>Nothing to show</strong><span>{text}</span></div>}
-
 function RecordForm({initial,itemTypes,onCreateItemType,onDeleteItemType,onSave,onCancel,overlay=false}){
  const emptyForm=recordType=>({gatePassNumber:'',jobCard:'',date:today(),dateReceivedNA:false,model:'',replacementModel:'',itemType:'',serial:'',collectionDate:today(),destination:'',clientName:'',issue:'',status:'Pending',readyCategory:'Pending Collection',contact:'',technician:'',remarks:'',recordType});
  const [form,setForm]=useState(()=>({...emptyForm('jobCard'),...(initial||{}),recordType:initial?.recordType==='gatePass'?'gatePass':'jobCard'}));
@@ -878,7 +902,7 @@ function RegisterFilters({search,setSearch,sort,setSort,sortOptions,placeholder}
  </div>
 }
 
-function AllRecordsPage({serviceRecords,serviceRecordCount,deletingRecordIds,pettyCashEntries,pettyCashFundLoads,appliances,receiveNotes,calls,pettyCashLoading,pettyCashFundLoadsLoading,appliancesLoading,receiveNotesLoading,callsLoading,search,setSearch,recordType,setRecordType,loading,onEdit,onDelete}){
+function AllRecordsPage({serviceRecords,serviceRecordCount,deletingRecordIds,pettyCashEntries,pettyCashFundLoads,appliances,receiveNotes,calls,pettyCashLoading,pettyCashFundLoadsLoading,appliancesLoading,receiveNotesLoading,callsLoading,search,setSearch,recordType,setRecordType,loading,onEdit,onDelete,onBulkSaveRecord,onBulkSaveAppliance,onBulkSaveDeliveryNote}){
  const [category,setCategory]=useState('service');
  return <div className="all-records-page">
   <div className="segmented all-records-tabs" role="group" aria-label="Record category">
@@ -889,10 +913,10 @@ function AllRecordsPage({serviceRecords,serviceRecordCount,deletingRecordIds,pet
    <button type="button" className={category==='pendingCalls'?'selected':''} aria-pressed={category==='pendingCalls'} onClick={()=>setCategory('pendingCalls')}>Pending calls<span className="status-filter-count">{calls.filter(call=>call.status!=='Sorted').length}</span></button>
    <button type="button" className={category==='archiveCalls'?'selected':''} aria-pressed={category==='archiveCalls'} onClick={()=>setCategory('archiveCalls')}>Archive calls<span className="status-filter-count">{calls.filter(call=>call.status==='Sorted').length}</span></button>
   </div>
-  {category==='service'&&<RecordsPage page="records" records={serviceRecords} allCount={serviceRecordCount} deletingRecordIds={deletingRecordIds} search={search} setSearch={setSearch} recordType={recordType} setRecordType={setRecordType} loading={loading} readOnly={false} rowActionOverlay tableScrollClass="all-records-table-scroll" onEdit={onEdit} onDelete={onDelete}/>}
+  {category==='service'&&<RecordsPage page="records" records={serviceRecords} allCount={serviceRecordCount} deletingRecordIds={deletingRecordIds} search={search} setSearch={setSearch} recordType={recordType} setRecordType={setRecordType} loading={loading} readOnly={false} rowActionOverlay tableScrollClass="all-records-table-scroll" onEdit={onEdit} onDelete={onDelete} onBulkSave={onBulkSaveRecord}/>}
   {category==='pettyCash'&&<PettyCashPage entries={pettyCashEntries} fundLoads={pettyCashFundLoads} loading={pettyCashLoading} fundLoadsLoading={pettyCashFundLoadsLoading} readOnly/>}
-  {category==='appliances'&&<AppliancesPage entries={appliances} loading={appliancesLoading} readOnly/>}
-  {category==='receiveNotes'&&<DeliveryNotesPage entries={receiveNotes} loading={receiveNotesLoading} readOnly/>}
+  {category==='appliances'&&<AppliancesPage entries={appliances} loading={appliancesLoading} onBulkSave={onBulkSaveAppliance} readOnly/>}
+  {category==='receiveNotes'&&<DeliveryNotesPage entries={receiveNotes} loading={receiveNotesLoading} onBulkSave={onBulkSaveDeliveryNote} readOnly/>}
   {category==='pendingCalls'&&<CallsPage calls={calls} loading={callsLoading} view="pending" readOnly/>}
   {category==='archiveCalls'&&<CallsPage calls={calls} loading={callsLoading} view="archive" readOnly/>}
  </div>
@@ -1049,7 +1073,7 @@ function PettyCashPage({entries,fundLoads=[],loading,fundLoadsLoading=false,onSa
  </div>
 }
 
-function AppliancesPage({entries,itemTypes,onCreateItemType,onDeleteItemType,loading,onSave,onDelete,readOnly=false}){
+function AppliancesPage({entries,itemTypes,onCreateItemType,onDeleteItemType,loading,onSave,onDelete,onBulkSave,readOnly=false}){
  const emptyForm=()=>({date:today(),item:'',model:'',name:'',contact:'',location:'',issue:'',status:'Pending',technician:'',purchaseDate:''});
  const [form,setForm]=useState(emptyForm);
  const [editingId,setEditingId]=useState(null);
@@ -1089,6 +1113,7 @@ function AppliancesPage({entries,itemTypes,onCreateItemType,onDeleteItemType,loa
  </form>;
  return <div className="data-register">
   <div className="page-intro"><div><p className="eyebrow">CUSTOMER SERVICE REGISTER</p><h1>Home appliances</h1><p className="muted">{entries.length} appliance records</p></div></div>
+  {onBulkSave&&<BulkRecordTools config={BULK_RECORD_CONFIGS.appliance} records={entries} onSave={onBulkSave}/>}
   {!readOnly&&(editingId?<Overlay title="Edit home appliance" onClose={reset}>{formElement}</Overlay>:formElement)}
   <div className="panel table-panel data-table">
    <div className="table-toolbar">{readOnly?<RegisterFilters search={search} setSearch={setSearch} sort={sort} setSort={setSort} placeholder="Search appliance, customer, issue…" sortOptions={[{value:'newest',label:'Newest first'},{value:'oldest',label:'Oldest first'}]}/>:<><strong>Appliance records</strong><span className="muted">{entries.length} records</span></>}</div>
@@ -1101,7 +1126,7 @@ function AppliancesPage({entries,itemTypes,onCreateItemType,onDeleteItemType,loa
  </div>
 }
 
-function DeliveryNotesPage({entries,loading,onSave,onDelete,readOnly=false}){
+function DeliveryNotesPage({entries,loading,onSave,onDelete,onBulkSave,readOnly=false}){
  const emptyForm=()=>({location:'',deliveryDate:today(),item:'',model:'',serial:''});
  const [form,setForm]=useState(emptyForm);
  const [editingId,setEditingId]=useState(null);
@@ -1136,12 +1161,13 @@ function DeliveryNotesPage({entries,loading,onSave,onDelete,readOnly=false}){
  </form>;
  return <div className="data-register">
   <div className="page-intro"><div><p className="eyebrow">DELIVERY REGISTER</p><h1>Delivery notes</h1><p className="muted">{entries.length} delivery notes</p></div></div>
+  {onBulkSave&&<BulkRecordTools config={BULK_RECORD_CONFIGS.deliveryNote} records={entries} onSave={onBulkSave}/>}
   {!readOnly&&(editingId?<Overlay title="Edit delivery note" onClose={reset}>{formElement}</Overlay>:formElement)}
   <div className="panel table-panel data-table">
    <div className="table-toolbar">{readOnly?<RegisterFilters search={search} setSearch={setSearch} sort={sort} setSort={setSort} placeholder="Search location, item, model, serial…" sortOptions={[{value:'newest',label:'Newest delivery first'},{value:'oldest',label:'Oldest delivery first'}]}/>:<><strong>Delivery notes</strong><span className="muted">{entries.length} records</span></>}</div>
    {loading?<div className="empty">Loading delivery notes…</div>:sortedEntries.length===0?<Empty text={entries.length?'No matching delivery notes.':'No delivery notes yet.'}/>:
     <div className="table-scroll"><table className="receive-note-table"><thead><tr><th>Location</th><th>Date of delivery</th><th>Item</th><th>Model</th><th>Serial</th><th>Registered by</th><th>Updated by</th>{!readOnly&&<th>Actions</th>}</tr></thead><tbody>
-     {sortedEntries.map(entry=><tr key={entry.id}><td>{entry.location}</td><td>{fmt(entry.deliveryDate)}</td><td>{entry.item}</td><td><strong>{entry.model}</strong></td><td>{entry.serial}</td><td>{entry.createdBy||'—'}</td><td>{entry.updatedBy||'—'}</td>{!readOnly&&<td><div className="action-buttons"><button className="icon-btn" title="Edit delivery note" onClick={()=>edit(entry)}><Settings size={16}/></button><button className="icon-btn danger" title="Delete delivery note" onClick={()=>onDelete(entry.id)}><Trash2 size={16}/></button></div></td>}</tr>)}
+    {sortedEntries.map(entry=><tr key={entry.id}><td>{entry.location}</td><td>{fmt(entry.deliveryDate)}</td><td>{entry.item}</td><td><strong>{entry.model}</strong></td><td>{entry.serial}</td><td>{entry.createdBy||'—'}</td><td>{entry.updatedBy||'—'}</td>{!readOnly&&<td><div className="action-buttons"><button className="icon-btn" title="Edit delivery note" onClick={()=>edit(entry)}><Settings size={16}/></button><button className="icon-btn danger" title="Delete delivery note" onClick={()=>onDelete(entry.id)}><Trash2 size={16}/></button></div></td>}</tr>)}
     </tbody></table></div>}
    <div className="table-foot">Showing {sortedEntries.length} of {entries.length} delivery notes</div>
   </div>
@@ -1207,7 +1233,7 @@ function CallsPage({calls,loading,view,onSave,onDelete,readOnly=false}){
  </div>
 }
 
-function RecordsPage({page,records,allCount,search,setSearch,recordType,setRecordType,loading,onEdit,onDelete,onNew,readOnly=false,rowActionOverlay=false,deletingRecordIds=new Set(),tableScrollClass=''}){
+function RecordsPage({page,records,allCount,search,setSearch,recordType,setRecordType,loading,onEdit,onDelete,onNew,onBulkSave,readOnly=false,rowActionOverlay=false,deletingRecordIds=new Set(),tableScrollClass=''}){
  const title=page==='records'?'All service records':'Work status';
  const [statusFilter,setStatusFilter]=useState('All');
  const [sort,setSort]=useState('newest');
@@ -1233,7 +1259,7 @@ function RecordsPage({page,records,allCount,search,setSearch,recordType,setRecor
    {value:'Replaced with new',label:'Replaced with new',count:jobCards.filter(r=>r.status==='Replaced with new').length},
  ];
  const visibleRecords=page==='status'&&statusFilter!=='All'?matchingRecords.filter(r=>r.status===statusFilter):matchingRecords;
- const sortDate=record=>isGatePass?record.collectionDate:record.date;
+ const sortDate=record=>isGatePass?record.collectionDate:(hasNoReceivedDate(record)?record.createdAt:record.date);
  const sorted=[...visibleRecords].sort((a,b)=>sort==='oldest'?String(sortDate(a)).localeCompare(String(sortDate(b))):String(sortDate(b)).localeCompare(String(sortDate(a))));
  const recordCount=isGatePass?gatePasses.length:jobCards.length;
  const openRecordActions=(event,record)=>{
@@ -1252,6 +1278,7 @@ function RecordsPage({page,records,allCount,search,setSearch,recordType,setRecor
     <button type="button" className={!isGatePass?'selected':''} aria-pressed={!isGatePass} onClick={()=>setRecordType('jobCard')}>Job cards<span className="status-filter-count">{jobCards.length}</span></button>
     <button type="button" className={isGatePass?'selected':''} aria-pressed={isGatePass} onClick={()=>setRecordType('gatePass')}>Gate passes<span className="status-filter-count">{gatePasses.length}</span></button>
    </div>}
+  {page==='records'&&onBulkSave&&<BulkRecordTools key={isGatePass?'gatePass':'jobCard'} config={isGatePass?BULK_RECORD_CONFIGS.gatePass:BULK_RECORD_CONFIGS.jobCard} records={categoryRecords} onSave={onBulkSave}/>}
   <div className="panel table-panel">
    {page==='status'&&<div className="status-filter-tabs segmented" role="group" aria-label="Filter records by status">{statusFilters.map(filter=><button key={filter.value} type="button" className={statusFilter===filter.value?'selected':''} aria-pressed={statusFilter===filter.value} onClick={()=>setStatusFilter(filter.value)}>{filter.label}<span className="status-filter-count">{filter.count}</span></button>)}</div>}
     <div className="table-toolbar"><RegisterFilters search={search} setSearch={setSearch} sort={sort} setSort={setSort} placeholder={isGatePass?'Search gate pass, model, serial, date, destination, client…':'Search job card, model, serial, contact…'} sortOptions={[{value:'newest',label:'Newest first'},{value:'oldest',label:'Oldest first'}]}/></div>
