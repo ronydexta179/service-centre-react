@@ -15,7 +15,7 @@ import { createGoogleSheetsBackup } from './googleSheetsBackup.js';
 
 dotenv.config({ path: new URL('.env', import.meta.url) });
 
-const port = Number(process.env.PORT || process.env.API_PORT || 3001);
+const port = Number(process.env.API_PORT || 3001);
 const origins = (process.env.CLIENT_ORIGIN || 'http://localhost:5173').split(',').map((origin) => origin.trim());
 const serviceAccountPath = process.env.FIREBASE_SERVICE_ACCOUNT_PATH || process.env.GOOGLE_APPLICATION_CREDENTIALS;
 let credential = applicationDefault();
@@ -235,7 +235,6 @@ const pettyCashDeleteChallengeTtl = 5 * 60 * 1000;
 app.use(cors({ origin: origins, credentials: true }));
 app.use(express.json({ limit: '32kb' }));
 app.use(cookieParser());
-app.get('/', (_req, res) => res.json({ name: 'Service Centre API', status: 'ok', health: '/health' }));
 app.get('/health', (_req, res) => res.json({ status: 'ok' }));
 
 app.post('/auth/session', async (req, res) => {
@@ -702,10 +701,15 @@ async function start() {
     { entityType: 'invoice', model: Invoice },
   ]);
   googleSheetsBackup.start();
-  httpServer.listen(port, '0.0.0.0', () => console.log(`Service Centre API listening on port ${port}`));
+  httpServer.listen(port, () => console.log(`Service Centre API listening on port ${port}`));
 }
 
 start().catch((error) => {
-  console.error('Could not start Service Centre API:', error.message);
+  if (error?.name === 'MongooseServerSelectionError') {
+    console.error('Could not start Service Centre API: MongoDB is unreachable.');
+    console.error('For MongoDB Atlas, allow this machine\'s public IP in Atlas Network Access and verify the database user, password, cluster hostname, and MONGODB_URI.');
+  } else {
+    console.error('Could not start Service Centre API:', error.message);
+  }
   process.exitCode = 1;
 });

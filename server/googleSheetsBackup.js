@@ -118,23 +118,9 @@ export function createGoogleSheetsBackup(mongoose) {
     || mongoose.model('GoogleSheetsBackupState', backupStateSchema);
 
   const spreadsheetId = process.env.GOOGLE_SHEETS_SPREADSHEET_ID?.trim();
-  const serviceAccountJson = process.env.GOOGLE_SHEETS_SERVICE_ACCOUNT_JSON?.trim();
   const serviceAccountPath = process.env.GOOGLE_SHEETS_SERVICE_ACCOUNT_PATH
     || process.env.FIREBASE_SERVICE_ACCOUNT_PATH
     || process.env.GOOGLE_APPLICATION_CREDENTIALS;
-  let serviceAccountCredentials;
-  if (serviceAccountJson) {
-    try {
-      serviceAccountCredentials = JSON.parse(serviceAccountJson);
-    } catch {
-      throw new Error('GOOGLE_SHEETS_SERVICE_ACCOUNT_JSON must contain valid JSON.');
-    }
-    if (!serviceAccountCredentials || typeof serviceAccountCredentials !== 'object'
-      || typeof serviceAccountCredentials.client_email !== 'string'
-      || typeof serviceAccountCredentials.private_key !== 'string') {
-      throw new Error('GOOGLE_SHEETS_SERVICE_ACCOUNT_JSON must contain a service-account client_email and private_key.');
-    }
-  }
   let sheetsClient;
   let spreadsheetReady;
   let processing = false;
@@ -142,9 +128,7 @@ export function createGoogleSheetsBackup(mongoose) {
   async function getSheetsClient() {
     if (!sheetsClient) {
       const auth = new google.auth.GoogleAuth({
-        ...(serviceAccountCredentials
-          ? { credentials: serviceAccountCredentials }
-          : serviceAccountPath ? { keyFile: resolve(process.cwd(), serviceAccountPath) } : {}),
+        ...(serviceAccountPath ? { keyFile: resolve(process.cwd(), serviceAccountPath) } : {}),
         scopes: ['https://www.googleapis.com/auth/spreadsheets'],
       });
       sheetsClient = google.sheets({ version: 'v4', auth });
