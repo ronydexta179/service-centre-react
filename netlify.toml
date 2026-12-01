@@ -1,2 +1,5 @@
 [build.environment]
   SECRETS_SCAN_OMIT_KEYS = "API_PORT,CLIENT_ORIGIN,VITE_API_URL"
+
+[context.production.environment]
+  VITE_API_URL = "https://service-centre-server.onrender.com"

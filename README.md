@@ -51,7 +51,7 @@ Create the first account from the sign-in screen. For production, deploy the fro
 
 ## Netlify frontend deployment
 
-Netlify hosts the frontend; deploy the Express API separately. From the repository root, use `npm run build` as the build command and `client/dist` as the publish directory. Set the `VITE_FIREBASE_*` variables and set `VITE_API_URL` to the public HTTPS origin of the API, not a localhost address. Add the Netlify domain to Firebase Authentication's authorized domains and set `CLIENT_ORIGIN` on the API host to the Netlify site's origin.
+Netlify hosts the frontend; deploy the Express API separately. From the repository root, use `npm run build` as the build command and `client/dist` as the publish directory. Set the `VITE_FIREBASE_*` variables. The production API origin is set by `VITE_API_URL` in `netlify.toml`, which overrides the same variable in the Netlify UI; update it there if the API moves. Add the Netlify domain to Firebase Authentication's authorized domains and set `CLIENT_ORIGIN` on the API host to the Netlify site's HTTPS origin.
 
 `API_PORT` and `CLIENT_ORIGIN` are server settings and do not need to be set on Netlify. `netlify.toml` excludes these settings and `VITE_API_URL` from secret scanning to avoid false positives; it overrides the same setting in the Netlify UI. Never put credentials in these values. Keep secret scanning enabled for real secrets, and note that Vite embeds `VITE_*` values in the public frontend.
 
