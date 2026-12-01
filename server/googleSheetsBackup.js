@@ -121,6 +121,8 @@ export function createGoogleSheetsBackup(mongoose) {
   const serviceAccountPath = process.env.GOOGLE_SHEETS_SERVICE_ACCOUNT_PATH
     || process.env.FIREBASE_SERVICE_ACCOUNT_PATH
     || process.env.GOOGLE_APPLICATION_CREDENTIALS;
+  const serviceAccountJson = process.env.GOOGLE_SHEETS_SERVICE_ACCOUNT_JSON
+    || process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
   let sheetsClient;
   let spreadsheetReady;
   let processing = false;
@@ -128,7 +130,11 @@ export function createGoogleSheetsBackup(mongoose) {
   async function getSheetsClient() {
     if (!sheetsClient) {
       const auth = new google.auth.GoogleAuth({
-        ...(serviceAccountPath ? { keyFile: resolve(process.cwd(), serviceAccountPath) } : {}),
+        ...(serviceAccountJson
+          ? { credentials: JSON.parse(serviceAccountJson) }
+          : serviceAccountPath
+            ? { keyFile: resolve(process.cwd(), serviceAccountPath) }
+            : {}),
         scopes: ['https://www.googleapis.com/auth/spreadsheets'],
       });
       sheetsClient = google.sheets({ version: 'v4', auth });

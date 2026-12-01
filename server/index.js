@@ -15,11 +15,15 @@ import { createGoogleSheetsBackup } from './googleSheetsBackup.js';
 
 dotenv.config({ path: new URL('.env', import.meta.url) });
 
-const port = Number(process.env.API_PORT || 3001);
-const origins = (process.env.CLIENT_ORIGIN || 'http://localhost:5173').split(',').map((origin) => origin.trim());
+const port = Number(process.env.PORT || process.env.API_PORT || 3001);
+const origins = process.env.CLIENT_ORIGIN
+  ? process.env.CLIENT_ORIGIN.split(',').map((origin) => origin.trim()).filter(Boolean)
+  : (process.env.NODE_ENV === 'production' ? null : ['http://localhost:5173']);
 const serviceAccountPath = process.env.FIREBASE_SERVICE_ACCOUNT_PATH || process.env.GOOGLE_APPLICATION_CREDENTIALS;
 let credential = applicationDefault();
-if (serviceAccountPath) {
+if (process.env.FIREBASE_SERVICE_ACCOUNT_JSON) {
+  credential = cert(JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_JSON));
+} else if (serviceAccountPath) {
   const resolvedPath = resolve(process.cwd(), serviceAccountPath);
   if (!existsSync(resolvedPath)) {
     throw new Error(`Firebase service account file was not found: ${resolvedPath}`);
@@ -228,11 +232,18 @@ const Invoice = mongoose.model('Invoice', invoiceSchema);
 const googleSheetsBackup = createGoogleSheetsBackup(mongoose);
 const app = express();
 const httpServer = createServer(app);
-const io = new Server(httpServer, { cors: { origin: origins, methods: ['GET', 'POST', 'PUT', 'DELETE'], credentials: true } });
+const corsOrigin = (origin, callback) => {
+  if (!origin || !origins || origins.includes(origin)) {
+    callback(null, true);
+  } else {
+    callback(new Error('Origin is not allowed by CORS.'));
+  }
+};
+const io = new Server(httpServer, { cors: { origin: corsOrigin, methods: ['GET', 'POST', 'PUT', 'DELETE'], credentials: true } });
 const pettyCashDeleteChallenges = new Map();
 const pettyCashDeleteChallengeTtl = 5 * 60 * 1000;
 
-app.use(cors({ origin: origins, credentials: true }));
+app.use(cors({ origin: corsOrigin, credentials: true }));
 app.use(express.json({ limit: '32kb' }));
 app.use(cookieParser());
 app.get('/health', (_req, res) => res.json({ status: 'ok' }));
@@ -663,6 +674,20 @@ registerCrudRoutes('/api/invoices', Invoice, ['paymentStatus', 'invoiceDate', 'd
   },
   backupEntityType: 'invoice',
 });
+
+const clientDist = resolve(process.cwd(), 'client', 'dist');
+if (existsSync(clientDist)) {
+  app.use(express.static(clientDist, { index: 'index.html' }));
+  app.use((req, res, next) => {
+    if (req.method === 'GET'
+      && !req.path.startsWith('/api/')
+      && req.path !== '/health'
+      && req.accepts('html')) {
+      return res.sendFile(resolve(clientDist, 'index.html'));
+    }
+    return next();
+  });
+}
 
 app.use((error, _req, res, _next) => {
   console.error(error);

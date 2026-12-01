@@ -1,6 +1,6 @@
 import { io } from 'socket.io-client';
 
-const apiUrl = (import.meta.env.VITE_API_URL || 'http://localhost:3001').replace(/\/$/, '');
+const apiUrl = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
 let sessionToken = '';
 let sessionUserUid = '';
 let sessionRefreshPromise = null;

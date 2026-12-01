@@ -55,6 +55,30 @@ Netlify hosts the frontend; deploy the Express API separately. From the reposito
 
 `API_PORT` and `CLIENT_ORIGIN` are server settings and do not need to be set on Netlify. `netlify.toml` excludes these settings and `VITE_API_URL` from secret scanning to avoid false positives; it overrides the same setting in the Netlify UI. Never put credentials in these values. Keep secret scanning enabled for real secrets, and note that Vite embeds `VITE_*` values in the public frontend.
 
+## Railway deployment
+
+Deploy this repository as a single Railway service. Railway provides `PORT` automatically.
+
+Build and start commands are configured in `railway.json`:
+
+- Build: `npm run build`
+- Start: `npm run start`
+- Health check: `/health`
+
+Set these Railway variables:
+
+- `NODE_ENV=production`
+- `MONGODB_URI=<MongoDB connection string>`
+- `FIREBASE_PROJECT_ID=<Firebase project ID>`
+- `JWT_SECRET=<long random secret>`
+- `FIREBASE_SERVICE_ACCOUNT_JSON=<complete Firebase service-account JSON>`
+- `CLIENT_ORIGIN=<comma-separated allowed frontend origins>` (optional for same-origin Railway deployment)
+- `GOOGLE_SHEETS_SPREADSHEET_ID=<spreadsheet ID>` (optional)
+- `GOOGLE_SHEETS_SERVICE_ACCOUNT_JSON=<complete Sheets service-account JSON>` (optional)
+- `JWT_EXPIRES_IN=12h` (optional)
+
+For Firebase client variables, set the `VITE_FIREBASE_*` variables in Railway and leave `VITE_API_URL` empty so the built app calls the same Railway origin. Firebase Console must also authorize the Railway domain under Authentication > Settings > Authorized domains.
+
 ## Service record fields
 The MongoDB `servicerecords` collection stores two record types. Job cards retain `jobCard`, `date` (YYYY-MM-DD, or marked N/A with `dateReceivedNA`), `itemType`, `model`, `replacementModel`, `serial`, `issue`, `status`, `readyCategory`, `contact`, `technician`, and `remarks`. Gate passes store `gatePassNumber`, `itemType`, `model`, `serial`, `collectionDate` (YYYY-MM-DD), `destination`, and `clientName`. Job-card numbers must be unique across service records; MongoDB enforces this and duplicate submissions return a conflict. If existing duplicate numbers prevent the unique index from being created, resolve them in MongoDB before restarting the API. Type in the item-type field to see matching options; when there is no exact match, choose **Create** at the top of the dropdown to add the typed option. Hover over an option and use its delete icon to remove an unused type; types used by existing records cannot be deleted. Enable **Add another record after saving** to keep the form open and clear it after each successful save. Existing record types are included in the list, and reports can be filtered by item type. Older records without a type appear as `Uncategorized`. Existing records without a `recordType` are treated as job cards. Job-card statuses are `Pending`, `Ready`, `Waiting-Spare`, `Collected`, and `Replaced with new`; the replacement model is required for the last status. Ready categories are `Pending Collection`, `Collected`, or empty. When a gate pass is registered or edited, matching job cards with the same model and serial are automatically marked `Collected`. Service records also store `createdBy` and `updatedBy`; register tables and reports display both usernames.
 
