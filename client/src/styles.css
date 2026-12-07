@@ -157,6 +157,11 @@
 .finance-link-card .secondary{flex:none}
 .finance-back{margin-bottom:16px}
 .ward-report-panel{margin-bottom:18px;padding:0;overflow:hidden}
+.report-controls{gap:12px;flex-wrap:wrap}
+.ward-movement-summary{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:18px}
+.ward-movement-summary>div{flex:1 1 180px;background:#fff;border:1px solid #e7edf1;border-radius:10px;padding:14px 18px}
+.ward-movement-summary strong,.ward-movement-summary span{display:block;font-size:12px}
+.ward-movement-summary span{color:#718093;margin-top:5px}
 .ward-report-table{min-width:650px}
 .ward-report-table th,.ward-report-table td{border:1px solid #b9c0c6}
 .ward-report-table .ward-report-title th{background:#fff;color:#1c2938;text-align:center;font-size:12px;letter-spacing:0}

@@ -5,6 +5,7 @@ import { Activity, Archive, BarChart3, Bell, CalendarDays, Check, ChevronDown, C
 import { auth, firebaseConfigured } from './firebase';
 import { apiRequest, clearSession, connectRealtime, createSession } from './api';
 import { BULK_RECORD_CONFIGS } from './bulkRecordConfig';
+import { reportDateInRange, wardMovementShares } from './reportUtils';
 import './styles.css';
 
 const LazyBulkRecordTools = lazy(() => import('./BulkRecordTools').then(module => ({ default: module.BulkRecordTools })));
@@ -1333,6 +1334,8 @@ function Reports({records,appliances,invoices,pettyCashEntries,pettyCashFundLoad
  const [category,setCategory]=useState('ward');
  const [period,setPeriod]=useState('weekly');
  const [anchor,setAnchor]=useState(today());
+ const [fromDate,setFromDate]=useState('');
+ const [toDate,setToDate]=useState('');
  const [selectedType,setSelectedType]=useState('All');
  const [exportType,setExportType]=useState('csv');
  const categoryTypes=useMemo(()=>{
@@ -1341,6 +1344,10 @@ function Reports({records,appliances,invoices,pettyCashEntries,pettyCashFundLoad
  },[category,records,appliances]);
  const activeType=categoryTypes.includes(selectedType)?selectedType:'All';
  const range=useMemo(()=>{
+  if(period==='alltime'){
+   const label=fromDate&&toDate?`${fmt(fromDate)} – ${fmt(toDate)}`:fromDate?`From ${fmt(fromDate)}`:toDate?`Through ${fmt(toDate)}`:'All time';
+   return {start:fromDate,end:toDate,endInclusive:true,label:`All time${label==='All time'?'':` · ${label}`}`};
+  }
   const anchorDate=new Date(`${anchor}T00:00:00`);
   let start,end,label;
   if(period==='weekly'){
@@ -1358,8 +1365,9 @@ function Reports({records,appliances,invoices,pettyCashEntries,pettyCashFundLoad
   }
   const dateKey=date=>`${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;
   return {start:dateKey(start),end:dateKey(end),label};
- },[period,anchor]);
- const inPeriod=date=>Boolean(date&&date>=range.start&&date<range.end);
+ },[period,anchor,fromDate,toDate]);
+ const invalidRange=period==='alltime'&&fromDate&&toDate&&fromDate>toDate;
+ const inPeriod=date=>!invalidRange&&reportDateInRange(date,range);
  const exportDate=value=>value?value.split('-').reverse().join('/'):'';
  const sortByDate=(dateField)=>(a,b)=>String(a[dateField]||'').localeCompare(String(b[dateField]||''))||String(a.model||'').localeCompare(String(b.model||''))||String(a.id||'').localeCompare(String(b.id||''));
  const serviceSubset=records.filter(record=>{
@@ -1368,6 +1376,7 @@ function Reports({records,appliances,invoices,pettyCashEntries,pettyCashFundLoad
  });
  const inWard=serviceSubset.filter(record=>record.recordType!=='gatePass').sort(sortByDate('date'));
  const outWard=serviceSubset.filter(record=>record.recordType==='gatePass').sort(sortByDate('collectionDate'));
+ const {inShare,outShare}=wardMovementShares(inWard.length,outWard.length);
  const applianceRows=appliances.filter(entry=>inPeriod(entry.date)&&(activeType==='All'||(entry.item?.trim()||'Uncategorized')===activeType)).sort(sortByDate('date'));
  const periodInvoices=invoices.filter(invoice=>inPeriod(invoice.invoiceDate));
  const periodFundLoads=pettyCashFundLoads.filter(load=>inPeriod(load.date));
@@ -1375,20 +1384,23 @@ function Reports({records,appliances,invoices,pettyCashEntries,pettyCashFundLoad
  const invoiceTotalCents=periodInvoices.reduce((sum,invoice)=>sum+Math.round(Number(invoice.total||0)*100),0);
  const fundsTotalCents=periodFundLoads.reduce((sum,load)=>sum+Math.round(Number(load.amount||0)*100),0);
  const expensesTotalCents=periodExpenses.reduce((sum,entry)=>sum+Math.round(Number(entry.amount||0)*100),0);
- const cashBalanceCents=pettyCashFundLoads.reduce((sum,load)=>load.date<range.end?sum+Math.round(Number(load.amount||0)*100):sum,0)-pettyCashEntries.reduce((sum,entry)=>entry.date<range.end?sum+Math.round(Number(entry.amount||0)*100):sum,0);
+ const throughPeriodEnd=date=>!range.end||(range.endInclusive?date<=range.end:date<range.end);
+ const cashBalanceCents=pettyCashFundLoads.reduce((sum,load)=>throughPeriodEnd(load.date)?sum+Math.round(Number(load.amount||0)*100):sum,0)-pettyCashEntries.reduce((sum,entry)=>throughPeriodEnd(entry.date)?sum+Math.round(Number(entry.amount||0)*100):sum,0);
  const financeRows=[
   ...periodInvoices.map(invoice=>({id:`invoice-${invoice.id}`,date:invoice.invoiceDate,category:'Invoice (not a payment)',details:`${invoice.invoiceNumber} · ${invoice.clientName} · ${invoice.paymentStatus||'Pending Payment'}`,amountCents:Math.round(Number(invoice.total||0)*100)})),
   ...periodFundLoads.map(load=>({id:`fund-${load.id}`,date:load.date,category:'Funds loaded',details:'Petty-cash funds set aside',amountCents:Math.round(Number(load.amount||0)*100)})),
   ...periodExpenses.map(entry=>({id:`expense-${entry.id}`,date:entry.date,category:'Expense',details:entry.whereUsed,amountCents:-Math.round(Number(entry.amount||0)*100)})),
- ].sort((a,b)=>a.date.localeCompare(b.date)||a.category.localeCompare(b.category)||a.id.localeCompare(b.id));
+ ].sort((a,b)=>String(a.date||'').localeCompare(String(b.date||''))||a.category.localeCompare(b.category)||a.id.localeCompare(b.id));
  const reportCount=category==='ward'?inWard.length+outWard.length:category==='homeAppliances'?applianceRows.length:financeRows.length;
  const reportTitle=category==='ward'?'Ward report':category==='homeAppliances'?'Home appliances':'Finance';
- const reportNote=category==='ward'?'IN WARD uses job-card registration dates; OUT WARD uses gate-pass collection dates. Quantity is one per recorded item.':category==='homeAppliances'?'Home appliance entries are grouped by their registration date. Quantity is one per record.':'Invoice values are amounts invoiced, not confirmed payments; paid and pending statuses are shown separately. Petty-cash balance is cumulative through the selected period end.';
+ const reportNote=category==='ward'?'IN WARD uses job-card registration dates; OUT WARD uses gate-pass collection dates. Each percentage is a share of IN plus OUT movements, not a completion rate. Undated records appear only in unfiltered all-time reports.':category==='homeAppliances'?'Home appliance entries are grouped by their registration date. Quantity is one per record.':'Invoice values are amounts invoiced, not confirmed payments; paid and pending statuses are shown separately. Petty-cash balance is cumulative through the selected period end.';
  const exportData=()=>{
   if(category==='ward'){
-   return {headers:['Ward','Date','Items','Model','Serial','Qty'],data:[
-    ...inWard.map(record=>['IN WARD',exportDate(record.date),record.itemType||'Uncategorized',record.model,record.serial||'',1]),
-    ...outWard.map(record=>['OUT WARD',exportDate(record.collectionDate),record.itemType||'Uncategorized',record.model,record.serial||'',1]),
+   return {headers:['Ward','Date','Items','Model','Serial','Qty','Share of movements (%)'],data:[
+    ...inWard.map(record=>['IN WARD',exportDate(record.date),record.itemType||'Uncategorized',record.model,record.serial||'',1,'']),
+    ...outWard.map(record=>['OUT WARD',exportDate(record.collectionDate),record.itemType||'Uncategorized',record.model,record.serial||'',1,'']),
+    ['IN WARD TOTAL','','','','',inWard.length,inShare],
+    ['OUT WARD TOTAL','','','','',outWard.length,outShare],
    ]};
   }
   if(category==='homeAppliances')return {headers:['Date','Item','Model','Name','Contact','Location','Issue','Status'],data:applianceRows.map(entry=>[exportDate(entry.date),entry.item||'Uncategorized',entry.model,entry.name,entry.contact,entry.location,entry.issue,entry.status||'Pending'])};
@@ -1399,7 +1411,7 @@ function Reports({records,appliances,invoices,pettyCashEntries,pettyCashFundLoad
   const url=URL.createObjectURL(blob);
   const link=document.createElement('a');
   link.href=url;
-  link.download=`${category}-report-${period}-${anchor}.${extension}`;
+  link.download=`${category}-report-${period}${period==='alltime'?'':`-${anchor}`}.${extension}`;
   link.click();
   URL.revokeObjectURL(url);
  };
@@ -1419,7 +1431,7 @@ function Reports({records,appliances,invoices,pettyCashEntries,pettyCashFundLoad
    ...(sectionRows.length?sectionRows.map(excelRow):[`<Row><Cell ss:MergeAcross="${sectionHeaders.length-1}"><Data ss:Type="String">No records in this period.</Data></Cell></Row>`]),
   ];
   const sheetRows=category==='ward'
-   ?[...excelSection('IN WARD',['DATE','ITEMS','MODEL','SERIAL','QTY'],inWard.map((record,index)=>[exportDate(index&&inWard[index-1].date===record.date?'':record.date),record.itemType||'Uncategorized',record.model,record.serial||'',1])), '<Row/>', ...excelSection('OUT WARD',['DATE','ITEMS','MODEL','SERIAL','QTY'],outWard.map((record,index)=>[exportDate(index&&outWard[index-1].collectionDate===record.collectionDate?'':record.collectionDate),record.itemType||'Uncategorized',record.model,record.serial||'',1]))]
+   ?[...excelSection('MOVEMENT SUMMARY',['WARD','QTY','SHARE OF MOVEMENTS (%)'],[['IN WARD',inWard.length,inShare],['OUT WARD',outWard.length,outShare]]),'<Row/>',...excelSection('IN WARD',['DATE','ITEMS','MODEL','SERIAL','QTY'],inWard.map((record,index)=>[exportDate(index&&inWard[index-1].date===record.date?'':record.date),record.itemType||'Uncategorized',record.model,record.serial||'',1])), '<Row/>', ...excelSection('OUT WARD',['DATE','ITEMS','MODEL','SERIAL','QTY'],outWard.map((record,index)=>[exportDate(index&&outWard[index-1].collectionDate===record.collectionDate?'':record.collectionDate),record.itemType||'Uncategorized',record.model,record.serial||'',1]))]
    :excelSection(reportTitle.toUpperCase(),headers,data);
   const content=`<?xml version="1.0" encoding="UTF-8"?><?mso-application progid="Excel.Sheet"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"><Styles><Style ss:ID="WardTitle"><Alignment ss:Horizontal="Center"/><Font ss:Bold="1" ss:Size="14"/></Style></Styles><Worksheet ss:Name="Report"><Table>${sheetRows.join('')}</Table><WorksheetOptions xmlns="urn:schemas-microsoft-com:office:excel"><PageSetup><Layout x:Orientation="Landscape"/></PageSetup><FitToPage/><Print><FitWidth>1</FitWidth><FitHeight>0</FitHeight></Print></WorksheetOptions></Worksheet></Workbook>`;
   download(content,'application/vnd.ms-excel','xls');
@@ -1427,20 +1439,20 @@ function Reports({records,appliances,invoices,pettyCashEntries,pettyCashFundLoad
  const categoryLoading=category==='ward'?loading:category==='homeAppliances'?appliancesLoading:invoicesLoading||pettyCashLoading||fundLoadsLoading;
  const reportHeading=category==='ward'?'Inventory movement':category==='homeAppliances'?'Home appliances':'Finance';
  return <>
-  <div className="page-intro"><div><p className="eyebrow">REPORTS</p><h1>Reports & summaries</h1><p className="muted">View ward, home appliance, or finance reports.</p></div><div className="report-export-controls"><label className="date-control">Export type<select value={exportType} onChange={event=>setExportType(event.target.value)}><option value="csv">CSV</option><option value="pdf">PDF</option><option value="excel">EXCEL</option></select></label><button className="secondary" onClick={exportReport}><Download size={16}/> Export</button></div></div>
+  <div className="page-intro"><div><p className="eyebrow">REPORTS</p><h1>Reports & summaries</h1><p className="muted">View ward, home appliance, or finance reports.</p></div><div className="report-export-controls"><label className="date-control">Export type<select value={exportType} onChange={event=>setExportType(event.target.value)}><option value="csv">CSV</option><option value="pdf">PDF</option><option value="excel">EXCEL</option></select></label><button className="secondary" onClick={exportReport} disabled={Boolean(invalidRange)||categoryLoading}><Download size={16}/> Export</button></div></div>
   <div className="segmented report-category-tabs" role="group" aria-label="Report category">
    <button type="button" className={category==='ward'?'selected':''} aria-pressed={category==='ward'} onClick={()=>setCategory('ward')}>IN / OUT WARD</button>
    <button type="button" className={category==='homeAppliances'?'selected':''} aria-pressed={category==='homeAppliances'} onClick={()=>setCategory('homeAppliances')}>Home appliances</button>
    <button type="button" className={category==='finance'?'selected':''} aria-pressed={category==='finance'} onClick={()=>setCategory('finance')}>Finance</button>
   </div>
   <div className="panel report-controls">
-   <div className="segmented"><button type="button" className={period==='weekly'?'selected':''} aria-pressed={period==='weekly'} onClick={()=>setPeriod('weekly')}>Weekly report</button><button type="button" className={period==='monthly'?'selected':''} aria-pressed={period==='monthly'} onClick={()=>setPeriod('monthly')}>Monthly report</button></div>
-   <label className="date-control">{period==='weekly'?'Choose a date in the week':'Choose a month'}<input type={period==='weekly'?'date':'month'} value={period==='weekly'?anchor:anchor.slice(0,7)} onChange={event=>setAnchor(period==='weekly'?event.target.value:`${event.target.value}-01`)}/></label>
+   <div className="segmented"><button type="button" className={period==='weekly'?'selected':''} aria-pressed={period==='weekly'} onClick={()=>setPeriod('weekly')}>Weekly report</button><button type="button" className={period==='monthly'?'selected':''} aria-pressed={period==='monthly'} onClick={()=>setPeriod('monthly')}>Monthly report</button><button type="button" className={period==='alltime'?'selected':''} aria-pressed={period==='alltime'} onClick={()=>setPeriod('alltime')}>All-time report</button></div>
+   {period==='alltime'?<><label className="date-control">From (optional)<input type="date" value={fromDate} onChange={event=>setFromDate(event.target.value)}/></label><label className="date-control">To (optional)<input type="date" value={toDate} onChange={event=>setToDate(event.target.value)}/></label></>:<label className="date-control">{period==='weekly'?'Choose a date in the week':'Choose a month'}<input type={period==='weekly'?'date':'month'} value={period==='weekly'?anchor:anchor.slice(0,7)} onChange={event=>setAnchor(period==='weekly'?event.target.value:`${event.target.value}-01`)}/></label>}
    {category!=='finance'&&<label className="date-control">Item type<select value={activeType} onChange={event=>setSelectedType(event.target.value)}><option value="All">All item types</option>{categoryTypes.map(type=><option key={type} value={type}>{type}</option>)}</select></label>}
   </div>
-  <div className="report-print-area">
+  {invalidRange?<p className="error" role="alert">The start date must be on or before the end date.</p>:<div className="report-print-area">
    <div className="report-heading"><div><p className="eyebrow">{reportHeading.toUpperCase()}</p><h2>{range.label}</h2></div><span className="report-total">{reportCount} {category==='finance'?'transactions':category==='homeAppliances'?'appliances':'items'}{category!=='finance'&&activeType!=='All'?` · ${activeType}`:''}</span></div>
-   {category==='ward'&&<><WardReportTable title="IN WARD" records={inWard} dateField="date" loading={loading}/><WardReportTable title="OUT WARD" records={outWard} dateField="collectionDate" loading={loading}/></>}
+   {category==='ward'&&<><div className="ward-movement-summary"><div><strong>IN WARD: {loading?'…':inWard.length}</strong><span>{loading?'…':`${inShare}%`} of movements</span></div><div><strong>OUT WARD: {loading?'…':outWard.length}</strong><span>{loading?'…':`${outShare}%`} of movements</span></div></div><WardReportTable title="IN WARD" records={inWard} dateField="date" loading={loading}/><WardReportTable title="OUT WARD" records={outWard} dateField="collectionDate" loading={loading}/></>}
    {category==='homeAppliances'&&<HomeApplianceReportTable records={applianceRows} loading={appliancesLoading}/>}
    {category==='finance'&&<>
     <div className="stats-grid report-stats">
@@ -1453,7 +1465,7 @@ function Reports({records,appliances,invoices,pettyCashEntries,pettyCashFundLoad
      {categoryLoading?<div className="empty">Loading finance records…</div>:financeRows.length===0?<Empty text="No finance activity in this period."/>:<div className="table-scroll"><table className="finance-report-table"><thead><tr><th>Date</th><th>Category</th><th>Details</th><th>Amount (KES)</th></tr></thead><tbody>{financeRows.map(row=><tr key={row.id}><td>{fmt(row.date)}</td><td>{row.category}</td><td>{row.details}</td><td><strong className={row.amountCents<0?'cash-ledger-amount out':'cash-ledger-amount in'}>{fmtKes(row.amountCents/100)}</strong></td></tr>)}</tbody></table></div>}
     </div>
    </>}
-  </div>
+  </div>}
   <p className="report-note"><Activity size={15}/>{categoryLoading?'Loading report data…':reportNote}</p>
  </>;
 }
@@ -1465,7 +1477,7 @@ function WardReportTable({title,records,dateField,loading=false}){
    <tbody>{loading?<tr><td className="ward-report-empty" colSpan="5">Loading report data…</td></tr>:records.length===0?<tr><td className="ward-report-empty" colSpan="5">No items recorded in this period.</td></tr>:records.map((record,index)=>{
     const date=record[dateField];
     const previousDate=index?records[index-1][dateField]:null;
-    return <tr key={record.id}><td>{date!==previousDate?date.split('-').reverse().join('/'):''}</td><td>{record.itemType||'Uncategorized'}</td><td>{record.model}</td><td>{record.serial||''}</td><td>1</td></tr>;
+    return <tr key={record.id}><td>{!date?'N/A':date!==previousDate?date.split('-').reverse().join('/'):''}</td><td>{record.itemType||'Uncategorized'}</td><td>{record.model}</td><td>{record.serial||''}</td><td>1</td></tr>;
    })}</tbody>
   </table></div>
  </div>;
