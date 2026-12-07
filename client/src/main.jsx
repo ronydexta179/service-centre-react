@@ -465,6 +465,13 @@ function FinancePage({entries,fundLoads,pettyCashLoading,fundLoadsLoading,invoic
  </div>;
 }
 
+function Stat({title,value,note,icon:Icon,tone}){
+ return <div className="stat-card">
+  <div className={`stat-icon ${tone}`}><Icon size={19}/></div>
+  <p>{title}</p><strong>{value}</strong><span>{note}</span>
+ </div>;
+}
+
 function FinanceOverviewCard({title,value,note,icon:Icon,tone,period,onPeriodChange,periodDay,onPeriodDayChange,weekDays,options,selectedOption,onOptionChange,footer}){
  return <div className="stat-card finance-stat-card">
   <div className="finance-stat-top"><div className={`stat-icon ${tone}`}><Icon size={19}/></div><div className="finance-period-selectors">
