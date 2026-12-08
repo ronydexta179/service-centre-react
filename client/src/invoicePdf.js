@@ -1,4 +1,5 @@
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
+import { formatDate } from './dateUtils.js';
 
 const colors = {
   ink: rgb(0.16, 0.23, 0.31),
@@ -12,7 +13,7 @@ const colors = {
 };
 
 const pdfText = (value) => String(value ?? '').replace(/\u00a0/g, ' ').replace(/[^\x20-\xff]/g, '?');
-const dateText = (value) => value ? value.split('-').reverse().join('/') : '-';
+const dateText = (value) => formatDate(value, '-');
 const moneyText = (value) => `KES ${Number(value || 0).toLocaleString('en-KE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 function wrapText(value, font, size, maxWidth) {

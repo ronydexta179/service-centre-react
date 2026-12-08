@@ -5,6 +5,7 @@ import { Activity, Archive, BarChart3, Bell, CalendarDays, Check, ChevronDown, C
 import { auth, firebaseConfigured } from './firebase';
 import { apiRequest, clearSession, connectRealtime, createSession } from './api';
 import { BULK_RECORD_CONFIGS } from './bulkRecordConfig';
+import { formatDate } from './dateUtils';
 import { reportBreakdown, reportCsvRows, reportDateInRange, wardMovementShares } from './reportUtils';
 import './styles.css';
 
@@ -30,8 +31,8 @@ const nav = [
 const today = () => new Date().toISOString().slice(0,10);
 const currentTime = () => { const date=new Date(); return `${String(date.getHours()).padStart(2,'0')}:${String(date.getMinutes()).padStart(2,'0')}`; };
 const timeFromCreatedAt = (value) => { const date=new Date(value); return value&&!Number.isNaN(date.getTime())?date.toTimeString().slice(0,5):''; };
-const fmt = (d) => d ? new Date(`${d}T00:00:00`).toLocaleDateString(undefined,{day:'2-digit',month:'short',year:'numeric'}) : '—';
-const fmtTimestamp = (value) => { const date=new Date(value); return value&&!Number.isNaN(date.getTime())?date.toLocaleString():'—'; };
+const fmt = (d) => formatDate(d);
+const fmtTimestamp = (value) => { const date=new Date(value); return value&&!Number.isNaN(date.getTime())?`${formatDate(date)} ${date.toTimeString().slice(0,5)}`:'—'; };
 const fmtKes = (value) => new Intl.NumberFormat('en-KE',{style:'currency',currency:'KES'}).format(Number(value||0));
 const isSameWeek = (date) => { if(!date) return false; const d=new Date(`${date}T00:00:00`), now=new Date(); const start=new Date(now); start.setHours(0,0,0,0); start.setDate(now.getDate()-((now.getDay()+6)%7)); const end=new Date(start); end.setDate(start.getDate()+7); return d>=start && d<end; };
 const isSameMonth = (date) => date && date.slice(0,7)===today().slice(0,7);
@@ -374,7 +375,7 @@ function App(){
    <div className="sidebar-bottom"><div className="secure-note"><ShieldCheck size={16}/><span>Connected securely</span></div><div className="user-row"><div className="avatar">{user.photoURL?<img src={user.photoURL} alt=""/>:(user.displayName||user.email||'U')[0].toUpperCase()}</div><div className="user-info"><strong>{user.displayName||user.email}</strong><span>{user.email}</span></div><button className="icon-btn" title="Sign out" onClick={async()=>{await clearSession();await signOut(auth)}}><LogOut size={17}/></button></div></div>
   </aside>
   <main className="main-area">
-   <header className="topbar"><button className="mobile-menu icon-btn" onClick={()=>setMobileNav(true)}><Menu/></button><div><p className="breadcrumb">WORKSPACE <span>/</span> {active.toUpperCase()}</p><h2>{active}</h2></div><div className="top-actions"><div className="today-chip"><CalendarDays size={15}/>{new Date().toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short',year:'numeric'})}</div><div className="top-avatar" title={user.displayName||user.email}>{user.photoURL?<img src={user.photoURL} alt=""/>:(user.displayName||user.email||'U')[0].toUpperCase()}</div></div></header>
+   <header className="topbar"><button className="mobile-menu icon-btn" aria-label="Open navigation" aria-controls="workspace-navigation" aria-expanded={mobileNav} onClick={()=>setMobileNav(true)}><Menu/></button><div><p className="breadcrumb">WORKSPACE <span>/</span> {active.toUpperCase()}</p><h2>{active}</h2></div><div className="top-actions"><div className="today-chip"><CalendarDays size={15}/>{formatDate(today())}</div><div className="top-avatar" title={user.displayName||user.email}>{user.photoURL?<img src={user.photoURL} alt=""/>:(user.displayName||user.email||'U')[0].toUpperCase()}</div></div></header>
    <div className="content">
     {page==='dashboard'&&<Dashboard records={records} counts={counts} loading={loading} setPage={setPage} setSearch={setSearch} onEdit={r=>setEditing(r)}/>}
     {page==='new'&&<RecordForm initial={editing} itemTypes={itemTypes} onCreateItemType={createItemType} onDeleteItemType={deleteItemType} onSave={saveRecord} onCancel={()=>{setEditing(null);setPage('records')}}/>}
@@ -409,7 +410,7 @@ function FinancePage({entries,fundLoads,pettyCashLoading,fundLoadsLoading,invoic
  const weekDays=Array.from({length:7},(_,index)=>{
   const day=new Date(weekStart);
   day.setDate(weekStart.getDate()+index);
-  return {value:dateKey(day),label:day.toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short'})};
+  return {value:dateKey(day),label:formatDate(dateKey(day))};
  });
  const currentMonthEnd=()=>{
   const end=new Date();
@@ -1361,14 +1362,14 @@ function Reports({records,appliances,invoices,pettyCashEntries,pettyCashFundLoad
   }else{
    start=new Date(anchorDate.getFullYear(),anchorDate.getMonth(),1);
    end=new Date(anchorDate.getFullYear(),anchorDate.getMonth()+1,1);
-   label=start.toLocaleDateString(undefined,{month:'long',year:'numeric'});
+   label=fmt(start);
   }
   const dateKey=date=>`${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;
   return {start:dateKey(start),end:dateKey(end),label};
  },[period,anchor,fromDate,toDate]);
  const invalidRange=period==='alltime'&&fromDate&&toDate&&fromDate>toDate;
  const inPeriod=date=>!invalidRange&&reportDateInRange(date,range);
- const exportDate=value=>value?value.split('-').reverse().join('/'):'';
+ const exportDate=value=>formatDate(value,'');
  const sortByDate=(dateField)=>(a,b)=>String(a[dateField]||'').localeCompare(String(b[dateField]||''))||String(a.model||'').localeCompare(String(b.model||''))||String(a.id||'').localeCompare(String(b.id||''));
  const serviceSubset=records.filter(record=>{
   const date=record.recordType==='gatePass'?record.collectionDate:record.date;
@@ -1490,7 +1491,7 @@ function WardReportTable({title,records,dateField,loading=false}){
    <tbody>{loading?<tr><td className="ward-report-empty" colSpan="5">Loading report data…</td></tr>:records.length===0?<tr><td className="ward-report-empty" colSpan="5">No items recorded in this period.</td></tr>:records.map((record,index)=>{
     const date=record[dateField];
     const previousDate=index?records[index-1][dateField]:null;
-    return <tr key={record.id}><td>{!date?'N/A':date!==previousDate?date.split('-').reverse().join('/'):''}</td><td>{record.itemType||'Uncategorized'}</td><td>{record.model}</td><td>{record.serial||''}</td><td>1</td></tr>;
+    return <tr key={record.id}><td>{!date?'N/A':date!==previousDate?fmt(date):''}</td><td>{record.itemType||'Uncategorized'}</td><td>{record.model}</td><td>{record.serial||''}</td><td>1</td></tr>;
    })}</tbody>
   </table></div>
  </div>;
