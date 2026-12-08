@@ -73,6 +73,7 @@ const recordSchema = new mongoose.Schema({
   },
   destination: { type: String, default: '', trim: true, required() { return this.recordType === 'gatePass'; } },
   clientName: { type: String, default: '', trim: true, required() { return this.recordType === 'gatePass'; } },
+  customerName: { type: String, default: '', trim: true, maxlength: 120 },
   issue: { type: String, default: '', trim: true, required() { return this.recordType !== 'gatePass'; } },
   status: {
     type: String,
@@ -346,6 +347,7 @@ function serialize(record) {
     readyCategory: record.readyCategory,
     contact: record.contact,
     technician: record.technician,
+    customerName: record.customerName,
     remarks: record.remarks,
     createdBy: record.createdBy,
     updatedBy: record.updatedBy,
@@ -483,7 +485,7 @@ app.delete('/api/item-types/:name', route(async (req, res) => {
 
 app.post('/api/records', route(async (req, res) => {
   const actor = usernameFor(req.user);
-  const fields = requestFields(req.body, ['recordType', 'gatePassNumber', 'jobCard', 'itemType', 'date', 'dateReceivedNA', 'model', 'replacementModel', 'serial', 'collectionDate', 'destination', 'clientName', 'issue', 'status', 'readyCategory', 'contact', 'technician', 'remarks']);
+  const fields = requestFields(req.body, ['recordType', 'gatePassNumber', 'jobCard', 'itemType', 'date', 'dateReceivedNA', 'model', 'replacementModel', 'serial', 'collectionDate', 'destination', 'clientName', 'customerName', 'issue', 'status', 'readyCategory', 'contact', 'technician', 'remarks']);
   if (fields.recordType !== 'gatePass' && await jobCardNumberExists(fields.jobCard)) {
     return res.status(409).json({ error: 'Job card number already exists. Enter a unique job card number.' });
   }
@@ -502,7 +504,7 @@ app.put('/api/records/:id', route(async (req, res) => {
   if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ error: 'Invalid record ID.' });
   const record = await ServiceRecord.findById(req.params.id);
   if (!record) return res.status(404).json({ error: 'Record not found.' });
-  const changes = requestFields(req.body, ['recordType', 'gatePassNumber', 'jobCard', 'itemType', 'date', 'dateReceivedNA', 'model', 'replacementModel', 'serial', 'collectionDate', 'destination', 'clientName', 'issue', 'status', 'readyCategory', 'contact', 'technician', 'remarks']);
+  const changes = requestFields(req.body, ['recordType', 'gatePassNumber', 'jobCard', 'itemType', 'date', 'dateReceivedNA', 'model', 'replacementModel', 'serial', 'collectionDate', 'destination', 'clientName', 'customerName', 'issue', 'status', 'readyCategory', 'contact', 'technician', 'remarks']);
   const recordType = changes.recordType ?? record.recordType;
   const jobCard = changes.jobCard ?? record.jobCard;
   if (recordType !== 'gatePass' && await jobCardNumberExists(jobCard, record._id)) {

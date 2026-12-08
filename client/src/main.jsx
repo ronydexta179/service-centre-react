@@ -680,7 +680,7 @@ function Dashboard({records,counts,loading,setPage,setSearch,onEdit}){
 function StatusBadge({status,category}){const cls=status==='Pending'?'pending':status==='Ready'?'ready':status==='Collected'?'collected':status==='Replaced with new'?'replaced':'spares';return <span className={`badge ${cls}`}>{status==='Waiting-Spare'?'Waiting for spares':status}{status==='Ready'&&category?` · ${category}`:''}</span>}
 function Empty({text}){return <div className="empty"><div className="empty-icon"><ClipboardList size={22}/></div><strong>Nothing to show</strong><span>{text}</span></div>}
 function RecordForm({initial,itemTypes,onCreateItemType,onDeleteItemType,onSave,onCancel,overlay=false}){
- const emptyForm=recordType=>({gatePassNumber:'',jobCard:'',date:today(),dateReceivedNA:false,model:'',replacementModel:'',itemType:'',serial:'',collectionDate:today(),destination:'',clientName:'',issue:'',status:'Pending',readyCategory:'Pending Collection',contact:'',technician:'',remarks:'',recordType});
+ const emptyForm=recordType=>({gatePassNumber:'',jobCard:'',date:today(),dateReceivedNA:false,model:'',replacementModel:'',itemType:'',serial:'',collectionDate:today(),destination:'',clientName:'',customerName:'',issue:'',status:'Pending',readyCategory:'Pending Collection',contact:'',technician:'',remarks:'',recordType});
  const [form,setForm]=useState(()=>({...emptyForm('jobCard'),...(initial||{}),recordType:initial?.recordType==='gatePass'?'gatePass':'jobCard'}));
  const [busy,setBusy]=useState(false);
  const [keepAdding,setKeepAdding]=useState(false);
@@ -693,7 +693,7 @@ function RecordForm({initial,itemTypes,onCreateItemType,onDeleteItemType,onSave,
   try{
    const data=isGatePass
     ?{recordType:'gatePass',gatePassNumber:form.gatePassNumber.trim(),model:form.model.trim(),itemType:form.itemType.trim(),serial:form.serial.trim(),collectionDate:form.collectionDate,destination:form.destination.trim(),clientName:form.clientName.trim()}
-    :{recordType:'jobCard',jobCard:form.jobCard.trim(),date:form.dateReceivedNA?'':form.date,dateReceivedNA:form.dateReceivedNA,model:form.model.trim(),replacementModel:form.status==='Replaced with new'?form.replacementModel.trim():'',itemType:form.itemType.trim(),serial:form.serial.trim(),issue:form.issue.trim(),status:form.status,readyCategory:form.status==='Ready'?form.readyCategory:'',contact:form.contact.trim(),technician:form.technician.trim(),remarks:form.remarks.trim()};
+    :{recordType:'jobCard',jobCard:form.jobCard.trim(),date:form.dateReceivedNA?'':form.date,dateReceivedNA:form.dateReceivedNA,model:form.model.trim(),replacementModel:form.status==='Replaced with new'?form.replacementModel.trim():'',itemType:form.itemType.trim(),serial:form.serial.trim(),issue:form.issue.trim(),status:form.status,readyCategory:form.status==='Ready'?form.readyCategory:'',contact:form.contact.trim(),technician:form.technician.trim(),customerName:form.customerName.trim()};
    const saved=await onSave(data,initial?.id,keepAdding);
    if(saved&&keepAdding&&!initial){
     setForm(emptyForm(data.recordType));
@@ -738,7 +738,7 @@ function RecordForm({initial,itemTypes,onCreateItemType,onDeleteItemType,onSave,
     {form.status==='Ready'&&<Field label="Ready category *"><select value={form.readyCategory} onChange={event=>change('readyCategory',event.target.value)}>{READY_TYPES.map(category=><option key={category}>{category}</option>)}</select></Field>}
     {form.status==='Replaced with new'&&<Field label="New item model *"><input required value={form.replacementModel} onChange={event=>change('replacementModel',event.target.value)} placeholder="Model of the item given out"/></Field>}
     <Field label="Assigned technician"><input value={form.technician} onChange={event=>change('technician',event.target.value)} placeholder="Optional"/></Field>
-    <Field label="Internal remarks" wide><textarea rows="3" value={form.remarks} onChange={event=>change('remarks',event.target.value)} placeholder="Additional notes (optional)…"/></Field>
+    <Field label="Customer name"><input maxLength="120" value={form.customerName} onChange={event=>change('customerName',event.target.value)} placeholder="Customer name"/></Field>
    </div>
   </>}
   <div className="form-actions"><div className="record-form-options">{!initial&&!overlay&&<div className="record-continue-option"><button type="button" role="switch" aria-checked={keepAdding} aria-label="Add another record after saving" className={`record-continue-toggle ${keepAdding?'enabled':''}`} onClick={()=>setKeepAdding(value=>!value)}><span/></button><span>Add another record after saving</span></div>}<span className="muted tiny">Records save directly to MongoDB.</span></div><div className="data-form-actions">{overlay&&<button className="secondary" type="button" onClick={onCancel}>Cancel</button>}<button className="primary" disabled={busy}>{busy?'Saving…':initial?'Save changes':isGatePass?'Save gate pass':'Save job card'}</button></div></div>
@@ -1316,7 +1316,7 @@ function RecordsPage({page,records,allCount,search,setSearch,recordType,setRecor
  const matchingRecords=categoryRecords.filter(record=>{
    const fields=isGatePass
     ?[record.gatePassNumber,record.itemType,record.model,record.serial,record.collectionDate,record.destination,record.clientName]
-    :[record.jobCard,record.date,hasNoReceivedDate(record)?'N/A':'',record.itemType,record.model,record.replacementModel,record.serial,record.issue,record.contact,record.status];
+    :[record.jobCard,record.date,hasNoReceivedDate(record)?'N/A':'',record.itemType,record.model,record.customerName,record.replacementModel,record.serial,record.issue,record.contact,record.status];
    return !term||fields.some(value=>String(value??'').toLowerCase().includes(term));
  });
  const statusFilters=[
@@ -1337,7 +1337,7 @@ function RecordsPage({page,records,allCount,search,setSearch,recordType,setRecor
  };
  const recordDetails=record=>record.recordType==='gatePass'
  ?[['Gate pass number',record.gatePassNumber],['Item type',record.itemType||'Uncategorized'],['Model',record.model],['Serial number',record.serial],['Date of collection',record.collectionDate?fmt(record.collectionDate):''],['Destination',record.destination],['Client name',record.clientName],['Registered by',record.createdBy],['Updated by',record.updatedBy]]
- :[['Job card',record.jobCard],['Date received',receivedDateDisplay(record)],['Item type',record.itemType||'Uncategorized'],['Product',record.model],['Replacement model',record.replacementModel],['Serial number',record.serial],['Issue',record.issue],['Contact',record.contact],['Status',record.status],['Ready category',record.readyCategory],['Technician',record.technician],['Internal remarks',record.remarks],['Registered by',record.createdBy],['Updated by',record.updatedBy]].filter(([,value])=>value!==''&&value!=null);
+ :[['Job card',record.jobCard],['Date received',receivedDateDisplay(record)],['Item type',record.itemType||'Uncategorized'],['Product',record.model],['Customer name',record.customerName],['Replacement model',record.replacementModel],['Serial number',record.serial],['Issue',record.issue],['Contact',record.contact],['Status',record.status],['Ready category',record.readyCategory],['Technician',record.technician],['Previous remarks',record.remarks],['Registered by',record.createdBy],['Updated by',record.updatedBy]].filter(([,value])=>value!==''&&value!=null);
  return <>
   <div className="page-intro">
     <div><p className="eyebrow">SERVICE REGISTER</p><h1>{title}</h1><p className="muted">{page==='records'?`${allCount} records in the register`:`${jobCards.length} job cards across all statuses`}</p></div>

@@ -7,7 +7,7 @@ const selectField = (key, label, options, required = false) => ({ key, label, re
 export const BULK_RECORD_CONFIGS = {
  jobCard: {
   label: 'Job cards',
-  defaults: { recordType: 'jobCard', dateReceivedNA: false, replacementModel: '', status: 'Pending', readyCategory: '', technician: '', remarks: '' },
+  defaults: { recordType: 'jobCard', dateReceivedNA: false, replacementModel: '', status: 'Pending', readyCategory: '', technician: '', customerName: '' },
   duplicateKey: 'jobCard',
   fields: [
    textField('jobCard', 'Job card *', true),
@@ -22,7 +22,7 @@ export const BULK_RECORD_CONFIGS = {
    selectField('readyCategory', 'Ready category', ['', 'Pending Collection', 'Collected']),
    textField('contact', 'Contact *', true),
    textField('technician', 'Technician'),
-   textField('remarks', 'Remarks'),
+   textField('customerName', 'Customer name'),
   ],
  },
  gatePass: {

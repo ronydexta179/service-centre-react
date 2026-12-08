@@ -4,8 +4,8 @@ import { resolve } from 'node:path';
 const sheetDefinitions = {
   jobCard: {
     title: 'Job Cards',
-    columns: ['Mongo ID', 'Job Card', 'Date', 'Model', 'Serial', 'Issue', 'Status', 'Ready Category', 'Contact', 'Technician', 'Remarks', 'Item Type', 'Replacement Model'],
-    values: (id, record) => [id, record.jobCard, record.dateReceivedNA ? 'N/A' : record.date, record.model, record.serial, record.issue, record.status, record.readyCategory, record.contact, record.technician, record.remarks, record.itemType || 'Uncategorized', record.replacementModel || ''],
+    columns: ['Mongo ID', 'Job Card', 'Date', 'Model', 'Serial', 'Issue', 'Status', 'Ready Category', 'Contact', 'Technician', 'Remarks', 'Item Type', 'Replacement Model', 'Customer Name'],
+    values: (id, record) => [id, record.jobCard, record.dateReceivedNA ? 'N/A' : record.date, record.model, record.serial, record.issue, record.status, record.readyCategory, record.contact, record.technician, record.remarks, record.itemType || 'Uncategorized', record.replacementModel || '', record.customerName || ''],
   },
   gatePass: {
     title: 'Gate Passes',
