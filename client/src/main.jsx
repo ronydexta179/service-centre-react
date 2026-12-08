@@ -383,7 +383,7 @@ function App(){
     {page==='status'&&<RecordsPage page="status" records={records} allCount={records.length} search={search} setSearch={setSearch} recordType={recordType} setRecordType={setRecordType} loading={loading} onEdit={r=>setEditing(r)} onDelete={removeRecord} onNew={()=>{setEditing(null);setPage('new')}}/>}
     {page==='finance'&&<FinancePage entries={pettyCashEntries} fundLoads={pettyCashFundLoads} pettyCashLoading={pettyCashLoading} fundLoadsLoading={pettyCashFundLoadsLoading} invoices={invoices} invoicesLoading={invoicesLoading} onSaveEntry={(entry,id)=>saveResource('/api/petty-cash','Petty cash entry',entry,id)} onDeleteEntry={removeVerifiedPettyCashResource} onCreateDeleteChallenge={createPettyCashDeleteChallenge} onLoadFunds={(data,id)=>saveResource('/api/petty-cash/loads','Petty cash fund load',data,id)} onSaveInvoice={saveInvoice} onUpdateInvoicePayment={updateInvoicePayment}/>}
     {page==='appliances'&&<AppliancesPage entries={appliances} itemTypes={itemTypes} onCreateItemType={createItemType} onDeleteItemType={deleteItemType} loading={appliancesLoading} onSave={(entry,id)=>saveResource('/api/appliances','Home appliance entry',entry,id)} onDelete={id=>removeResource('/api/appliances','Home appliance entry',id)} onBulkSave={(data,id)=>bulkSaveResource('/api/appliances',data,id)}/>}
-    {page==='receiveNotes'&&<DeliveryNotesPage entries={receiveNotes} loading={receiveNotesLoading} onSave={(note,id)=>saveResource('/api/receive-notes','Delivery note',note,id)} onDelete={id=>removeResource('/api/receive-notes','Delivery note',id)} onBulkSave={(data,id)=>bulkSaveResource('/api/receive-notes',data,id)}/>}
+    {page==='receiveNotes'&&<DeliveryNotesPage entries={receiveNotes} itemTypes={itemTypes} onCreateItemType={createItemType} onDeleteItemType={deleteItemType} loading={receiveNotesLoading} onSave={(note,id)=>saveResource('/api/receive-notes','Delivery note',note,id)} onDelete={id=>removeResource('/api/receive-notes','Delivery note',id)} onBulkSave={(data,id)=>bulkSaveResource('/api/receive-notes',data,id)}/>}
     {page==='pendingCalls'&&<CallsPage calls={calls} loading={callsLoading} view="pending" onSave={(call,id)=>saveResource('/api/calls','Call',call,id)} onDelete={id=>removeResource('/api/calls','Call',id)}/>}
     {page==='reports'&&<Reports records={records} appliances={appliances} invoices={invoices} pettyCashEntries={pettyCashEntries} pettyCashFundLoads={pettyCashFundLoads} receiveNotes={receiveNotes} calls={calls} loading={loading} appliancesLoading={appliancesLoading} invoicesLoading={invoicesLoading} pettyCashLoading={pettyCashLoading} fundLoadsLoading={pettyCashFundLoadsLoading} receiveNotesLoading={receiveNotesLoading} callsLoading={callsLoading}/>}
     {editing&&page!=='new'&&<RecordForm initial={editing} itemTypes={itemTypes} onCreateItemType={createItemType} onDeleteItemType={deleteItemType} onSave={saveRecord} onCancel={()=>setEditing(null)} overlay/>}
@@ -746,7 +746,7 @@ function RecordForm({initial,itemTypes,onCreateItemType,onDeleteItemType,onSave,
  if(overlay)return <Overlay title={`Edit ${isGatePass?'gate pass':'job card'}`} onClose={onCancel}>{formElement}</Overlay>;
  return <div className="form-page"><div className="page-intro"><div><p className="eyebrow">RECORD INTAKE</p><h1>{initial?`Update ${isGatePass?'gate pass':'job card'}`:'Register a new record'}</h1><p className="muted">Choose a record category and complete its required details.</p></div><button className="secondary" onClick={onCancel}>Cancel</button></div>{formElement}</div>;
 }
-function ItemTypeField({itemTypes,value,onChange,onCreateItemType,onDeleteItemType}){
+function ItemTypeField({itemTypes,value,onChange,onCreateItemType,onDeleteItemType,fieldLabel='Item type *',showDelete=true}){
  const [open,setOpen]=useState(false);
  const [saving,setSaving]=useState(false);
  const [error,setError]=useState('');
@@ -820,15 +820,15 @@ function ItemTypeField({itemTypes,value,onChange,onCreateItemType,onDeleteItemTy
   }
  };
  return <div className="field">
-  <span>Item type *</span>
+  <span>{fieldLabel}</span>
   <div className="item-type-autocomplete" ref={controlRef}>
-   <input required maxLength="80" role="combobox" aria-label="Item type" aria-autocomplete="list" aria-expanded={open} aria-controls="item-type-options" aria-activedescendant={open&&activeIndex>=0?`item-type-option-${activeIndex}`:undefined} value={value} placeholder="Type or select an item type" onFocus={()=>setOpen(true)} onChange={event=>{onChange(event.target.value);setOpen(true);setError('');setActiveIndex(-1);}} onKeyDown={handleKeyDown}/>
+   <input required maxLength="80" role="combobox" aria-label={fieldLabel.replace(' *','')} aria-autocomplete="list" aria-expanded={open} aria-controls="item-type-options" aria-activedescendant={open&&activeIndex>=0?`item-type-option-${activeIndex}`:undefined} value={value} placeholder="Type or select an item type" onFocus={()=>setOpen(true)} onChange={event=>{onChange(event.target.value);setOpen(true);setError('');setActiveIndex(-1);}} onKeyDown={handleKeyDown}/>
    {open&&<div className="item-type-dropdown">
     {canCreate&&<button type="button" className="item-type-create-option" disabled={saving} onMouseDown={event=>event.preventDefault()} onClick={createType}><Plus size={15}/><span>{saving?'Creating…':<>Create <strong>“{name}”</strong></>}</span></button>}
     <div id="item-type-options" role="listbox" aria-label="Available item types">
      {filteredTypes.map((type,index)=><div className="item-type-option-row" role="group" key={type}>
       <button type="button" role="option" id={`item-type-option-${index}`} aria-selected={type.toLowerCase()===value.toLowerCase()} className={`item-type-option ${index===activeIndex?'active':''}`} onMouseDown={event=>event.preventDefault()} onClick={()=>selectType(type)}>{type}</button>
-      <button type="button" className="item-type-delete" aria-label={`Delete item type ${type}`} title={`Delete ${type}`} onMouseDown={event=>event.preventDefault()} onClick={()=>{setDeletingType(type);setDeleteError('');}}><Trash2 size={14}/></button>
+      {showDelete&&<button type="button" className="item-type-delete" aria-label={`Delete item type ${type}`} title={`Delete ${type}`} onMouseDown={event=>event.preventDefault()} onClick={()=>{setDeletingType(type);setDeleteError('');}}><Trash2 size={14}/></button>}
      </div>)}
      {!filteredTypes.length&&!canCreate&&<div className="item-type-no-results">No matching item types.</div>}
     </div>
@@ -1135,7 +1135,7 @@ function AppliancesPage({entries,itemTypes,onCreateItemType,onDeleteItemType,loa
  </div>
 }
 
-function DeliveryNotesPage({entries,loading,onSave,onDelete,onBulkSave,readOnly=false}){
+function DeliveryNotesPage({entries,itemTypes=[],onCreateItemType,onDeleteItemType,loading,onSave,onDelete,onBulkSave,readOnly=false}){
  const emptyForm=()=>({location:'',deliveryDate:today(),item:'',model:'',serial:''});
  const [form,setForm]=useState(emptyForm);
  const [editingId,setEditingId]=useState(null);
@@ -1143,6 +1143,8 @@ function DeliveryNotesPage({entries,loading,onSave,onDelete,onBulkSave,readOnly=
  const [search,setSearch]=useState('');
  const [sort,setSort]=useState('newest');
  const term=search.trim().toLowerCase();
+ const locations=Array.from(new Set(entries.map(entry=>entry.location?.trim()).filter(Boolean)));
+ const deliveryTypes=Array.from(new Map([...itemTypes,...entries.map(entry=>entry.item||'')].map(type=>type.trim()).filter(Boolean).map(type=>[type.toLowerCase(),type])).values()).sort((a,b)=>a.localeCompare(b));
  const filteredEntries=entries.filter(entry=>!term||[entry.location,entry.deliveryDate,entry.item,entry.model,entry.serial].some(value=>String(value??'').toLowerCase().includes(term)));
  const sortedEntries=[...filteredEntries].sort((a,b)=>sort==='oldest'?String(a.deliveryDate).localeCompare(String(b.deliveryDate)):String(b.deliveryDate).localeCompare(String(a.deliveryDate)));
  const reset=()=>{setForm(emptyForm());setEditingId(null);};
@@ -1160,9 +1162,9 @@ function DeliveryNotesPage({entries,loading,onSave,onDelete,onBulkSave,readOnly=
  };
  const formElement=<form className="panel data-form" onSubmit={submit}>
   <div className="data-form-grid">
-   <Field label="Location *"><input required maxLength="160" value={form.location} onChange={event=>change('location',event.target.value)} placeholder="Delivery location"/></Field>
+   <LocationField locations={locations} value={form.location} onChange={value=>change('location',value)}/>
    <Field label="Date of delivery *"><input type="date" required value={form.deliveryDate} onChange={event=>change('deliveryDate',event.target.value)}/></Field>
-   <Field label="Item *"><input required maxLength="160" value={form.item} onChange={event=>change('item',event.target.value)} placeholder="Item received"/></Field>
+   <ItemTypeField itemTypes={deliveryTypes} value={form.item} onChange={value=>change('item',value)} onCreateItemType={onCreateItemType} onDeleteItemType={onDeleteItemType} fieldLabel="Type *" showDelete={false}/>
    <Field label="Model *"><input required maxLength="120" value={form.model} onChange={event=>change('model',event.target.value)} placeholder="Model number"/></Field>
    <Field label="Serial *"><input required maxLength="120" value={form.serial} onChange={event=>change('serial',event.target.value)} placeholder="Serial number"/></Field>
   </div>
@@ -1181,6 +1183,64 @@ function DeliveryNotesPage({entries,loading,onSave,onDelete,onBulkSave,readOnly=
    <div className="table-foot">Showing {sortedEntries.length} of {entries.length} delivery notes</div>
   </div>
  </div>
+}
+
+function LocationField({locations,value,onChange}){
+ const [open,setOpen]=useState(false);
+ const [activeIndex,setActiveIndex]=useState(-1);
+ const controlRef=useRef(null);
+ const name=value.trim();
+ const exactMatch=locations.find(location=>location.toLowerCase()===name.toLowerCase());
+ const filteredLocations=locations.filter(location=>location.toLowerCase().includes(name.toLowerCase()));
+ const canCreate=Boolean(name)&&!exactMatch;
+ useEffect(()=>{
+  const closeOnOutsideClick=event=>{
+   if(!controlRef.current?.contains(event.target))setOpen(false);
+  };
+  document.addEventListener('pointerdown',closeOnOutsideClick);
+  return()=>document.removeEventListener('pointerdown',closeOnOutsideClick);
+ },[]);
+ const selectLocation=location=>{
+  onChange(location);
+  setOpen(false);
+  setActiveIndex(-1);
+ };
+ const handleKeyDown=event=>{
+  if(event.key==='Escape'){setOpen(false);return;}
+  if(event.key==='ArrowDown'){
+   event.preventDefault();
+   setOpen(true);
+   setActiveIndex(index=>Math.min(index+1,filteredLocations.length-1));
+  }else if(event.key==='ArrowUp'){
+   event.preventDefault();
+   setOpen(true);
+   setActiveIndex(index=>Math.max(index-1,-1));
+  }else if(event.key==='Enter'&&open){
+   if(activeIndex>=0&&filteredLocations[activeIndex]){
+    event.preventDefault();
+    selectLocation(filteredLocations[activeIndex]);
+   }else if(canCreate){
+    event.preventDefault();
+    selectLocation(name);
+   }else if(exactMatch){
+    event.preventDefault();
+    selectLocation(exactMatch);
+   }
+  }
+ };
+ return <div className="field">
+  <span>Location *</span>
+  <div className="item-type-autocomplete" ref={controlRef}>
+   <input required maxLength="160" role="combobox" aria-label="Location" aria-autocomplete="list" aria-expanded={open} aria-controls="delivery-location-options" aria-activedescendant={open&&activeIndex>=0?`delivery-location-option-${activeIndex}`:undefined} value={value} placeholder="Type or select a location" onFocus={()=>setOpen(true)} onChange={event=>{onChange(event.target.value);setOpen(true);setActiveIndex(-1);}} onKeyDown={handleKeyDown}/>
+   {open&&<div className="item-type-dropdown">
+    {canCreate&&<button type="button" className="item-type-create-option" onMouseDown={event=>event.preventDefault()} onClick={()=>selectLocation(name)}><Plus size={15}/><span>Create <strong>“{name}”</strong></span></button>}
+    <div id="delivery-location-options" role="listbox" aria-label="Available locations">
+     {filteredLocations.map((location,index)=><button type="button" role="option" id={`delivery-location-option-${index}`} aria-selected={location.toLowerCase()===value.toLowerCase()} className={`item-type-option ${index===activeIndex?'active':''}`} key={location} onMouseDown={event=>event.preventDefault()} onClick={()=>selectLocation(location)}>{location}</button>)}
+     {!filteredLocations.length&&!canCreate&&<div className="item-type-no-results">No matching locations.</div>}
+    </div>
+   </div>}
+  </div>
+ </div>;
 }
 
 function CallsPage({calls,loading,view,onSave,onDelete,readOnly=false}){

@@ -467,11 +467,12 @@ app.delete('/api/item-types/:name', route(async (req, res) => {
   const name = typeof req.params.name === 'string' ? req.params.name.trim() : '';
   if (!name) return res.status(400).json({ error: 'Item type is required.' });
   const pattern = exactMatchPattern(name);
-  const [serviceRecord, appliance] = await Promise.all([
+  const [serviceRecord, appliance, receiveNote] = await Promise.all([
     ServiceRecord.exists({ itemType: { $regex: pattern } }),
     HomeAppliance.exists({ item: { $regex: pattern } }),
+    ReceiveNote.exists({ item: { $regex: pattern } }),
   ]);
-  if (serviceRecord || appliance) {
+  if (serviceRecord || appliance || receiveNote) {
     return res.status(409).json({ error: 'This item type is used by existing records and cannot be deleted.' });
   }
   const deletedType = await ItemType.findOneAndDelete({ normalizedName: name.toLowerCase() });
