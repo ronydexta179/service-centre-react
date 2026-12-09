@@ -9,7 +9,16 @@ import { formatDate } from './dateUtils';
 import { reportBreakdown, reportCsvRows, reportDateInRange, wardMovementShares } from './reportUtils';
 import './styles.css';
 
-const LazyBulkRecordTools = lazy(() => import('./BulkRecordTools').then(module => ({ default: module.BulkRecordTools })));
+const reloadOnceForNewVersion = () => {
+ if (sessionStorage.getItem('chunk-reload')) return false;
+ sessionStorage.setItem('chunk-reload', '1');
+ window.location.reload();
+ return true;
+};
+window.addEventListener('vite:preloadError', event => { if (reloadOnceForNewVersion()) event.preventDefault(); });
+const LazyBulkRecordTools = lazy(() => import('./BulkRecordTools')
+ .then(module => { sessionStorage.removeItem('chunk-reload'); return { default: module.BulkRecordTools }; })
+ .catch(error => { if (reloadOnceForNewVersion()) return new Promise(() => {}); throw error; }));
 function BulkRecordTools(props) {
  return <Suspense fallback={<div className="bulk-tools-launch"><button type="button" className="secondary" disabled>Loading bulk tools…</button></div>}><LazyBulkRecordTools {...props}/></Suspense>;
 }

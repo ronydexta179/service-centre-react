@@ -734,12 +734,18 @@ registerCrudRoutes('/api/invoices', Invoice, ['paymentStatus', 'invoiceDate', 'd
 
 const clientDist = resolve(process.cwd(), 'client', 'dist');
 if (existsSync(clientDist)) {
-  app.use(express.static(clientDist, { index: 'index.html' }));
+  app.use(express.static(clientDist, {
+    index: 'index.html',
+    setHeaders: (res, filePath) => {
+      if (filePath.endsWith('.html')) res.setHeader('Cache-Control', 'no-cache');
+    },
+  }));
   app.use((req, res, next) => {
     if (req.method === 'GET'
       && !req.path.startsWith('/api/')
       && req.path !== '/health'
       && req.accepts('html')) {
+      res.setHeader('Cache-Control', 'no-cache');
       return res.sendFile(resolve(clientDist, 'index.html'));
     }
     return next();
