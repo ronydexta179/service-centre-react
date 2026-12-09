@@ -1,12 +1,13 @@
 import React, { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { EmailAuthProvider, GoogleAuthProvider, onAuthStateChanged, reauthenticateWithCredential, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, signInWithPopup, signOut, updateProfile } from 'firebase/auth';
-import { Activity, Archive, BarChart3, Bell, CalendarDays, Check, ChevronDown, ClipboardList, Clock3, Download, Eye, EyeOff, FilePlus2, FileText, Filter, LayoutDashboard, LogOut, Menu, Package, Phone, Plus, Search, Settings, ShieldCheck, Trash2, Wallet, Wrench, X } from 'lucide-react';
+import { Activity, Archive, BarChart3, Bell, CalendarDays, Camera, Check, ChevronDown, ClipboardList, Clock3, Download, Eye, EyeOff, FilePlus2, FileText, Filter, LayoutDashboard, LogOut, Menu, Package, Phone, Plus, Search, Settings, ShieldCheck, Trash2, Wallet, Wrench, X } from 'lucide-react';
 import { auth, firebaseConfigured } from './firebase';
 import { apiRequest, clearSession, connectRealtime, createSession } from './api';
 import { BULK_RECORD_CONFIGS } from './bulkRecordConfig';
 import { formatDate } from './dateUtils';
 import { reportBreakdown, reportCsvRows, reportDateInRange, wardMovementShares } from './reportUtils';
+import { isTvItem, scanLabel } from './labelOcr';
 import './styles.css';
 
 const reloadOnceForNewVersion = () => {
@@ -748,6 +749,7 @@ function RecordForm({initial,itemTypes,onCreateItemType,onDeleteItemType,onSave,
     <Field label="Gate pass number *"><input required value={form.gatePassNumber} onChange={event=>change('gatePassNumber',event.target.value)} placeholder="Gate pass number"/></Field>
     <Field label="Model number *"><input required value={form.model} onChange={event=>change('model',event.target.value)} placeholder="Model number"/></Field>
     <Field label="Serial number *"><input required value={form.serial} onChange={event=>change('serial',event.target.value)} placeholder="Serial number"/></Field>
+    {isTvItem(form.itemType)&&<LabelScanButton onResult={({model,serial})=>setForm(current=>({...current,...(model&&{model}),...(serial&&{serial})}))}/>}
     <Field label="Date of collection *"><input required type="date" value={form.collectionDate} onChange={event=>change('collectionDate',event.target.value)}/></Field>
     <Field label="Destination *"><input required value={form.destination} onChange={event=>change('destination',event.target.value)} placeholder="Destination"/></Field>
     <Field label="Client name *"><input required value={form.clientName} onChange={event=>change('clientName',event.target.value)} placeholder="Client name"/></Field>
@@ -760,6 +762,7 @@ function RecordForm({initial,itemTypes,onCreateItemType,onDeleteItemType,onSave,
     <ItemTypeField key={formResetKey} itemTypes={itemTypes} value={form.itemType} onChange={value=>change('itemType',value)} onCreateItemType={onCreateItemType} onDeleteItemType={onDeleteItemType}/>
     <Field label="Product model *"><input required value={form.model} onChange={event=>change('model',event.target.value)} placeholder="e.g. 65A6K"/></Field>
     <Field label="Serial number"><input value={form.serial} onChange={event=>change('serial',event.target.value)} placeholder="Enter serial number"/></Field>
+    {isTvItem(form.itemType)&&<LabelScanButton onResult={({model,serial})=>setForm(current=>({...current,...(model&&{model}),...(serial&&{serial})}))}/>}
     <Field label="Issue / reported fault *" wide><textarea required rows="3" value={form.issue} onChange={event=>change('issue',event.target.value)} placeholder="Describe the reported issue…"/></Field>
    </>}
   </div>
@@ -874,6 +877,29 @@ function ItemTypeField({itemTypes,value,onChange,onCreateItemType,onDeleteItemTy
    {deleteError&&<p className="error" role="alert">{deleteError}</p>}
    <div className="delete-confirmation-actions"><button type="button" className="secondary" disabled={deleteBusy} onClick={()=>setDeletingType('')}>Cancel</button><button type="button" className="secondary danger-action" disabled={deleteBusy} onClick={confirmDeleteType}>{deleteBusy?'Deleting…':`Delete ${noun==='item type'?'type':noun}`}</button></div>
   </Overlay>}
+ </div>;
+}
+function LabelScanButton({onResult}){
+ const [busy,setBusy]=useState(false);
+ const [progress,setProgress]=useState(0);
+ const [message,setMessage]=useState('');
+ const inputRef=useRef(null);
+ const scan=async event=>{
+  const file=event.target.files?.[0];
+  event.target.value='';
+  if(!file)return;
+  setBusy(true);setProgress(0);setMessage('');
+  try{
+   const {model,serial}=await scanLabel(file,setProgress);
+   if(!model&&!serial)setMessage('No model or serial number found. Retake the photo closer to the label, or type them in.');
+   else{onResult({model,serial});setMessage(`Filled in${model?` model ${model}`:''}${model&&serial?' and':''}${serial?` serial ${serial}`:''}. Please check they are correct.`);}
+  }catch(error){setMessage(`Could not read the label: ${error.message||'unknown error'}`);}
+  finally{setBusy(false);}
+ };
+ return <div className="field wide label-scan">
+  <input ref={inputRef} type="file" accept="image/*" capture="environment" hidden onChange={scan}/>
+  <button type="button" className="secondary" disabled={busy} onClick={()=>inputRef.current?.click()}><Camera size={16}/> {busy?`Reading label… ${progress}%`:'Scan TV label (OCR)'}</button>
+  {message&&<p className="muted tiny" role="status">{message}</p>}
  </div>;
 }
 function Field({label,wide,children}){return <label className={`field ${wide?'wide':''}`}><span>{label}</span>{children}</label>}
@@ -1144,6 +1170,7 @@ function AppliancesPage({entries,itemTypes,onCreateItemType,onDeleteItemType,loa
    <Field label="Date *"><input type="date" required value={form.date} onChange={event=>change('date',event.target.value)}/></Field>
    <ItemTypeField itemTypes={itemTypes} value={form.item} onChange={value=>change('item',value)} onCreateItemType={onCreateItemType} onDeleteItemType={onDeleteItemType}/>
    <Field label="Model *"><input required value={form.model} onChange={event=>change('model',event.target.value)} placeholder="Model number"/></Field>
+   {isTvItem(form.item)&&<LabelScanButton onResult={({model})=>{if(model)change('model',model);}}/>}
    <Field label="Name *"><input required value={form.name} onChange={event=>change('name',event.target.value)} placeholder="Customer name"/></Field>
    <Field label="Contact *"><input required value={form.contact} onChange={event=>change('contact',event.target.value)} placeholder="Phone number"/></Field>
    <Field label="Location *"><input required value={form.location} onChange={event=>change('location',event.target.value)} placeholder="Customer location"/></Field>
@@ -1227,6 +1254,7 @@ function StoreRepairsPage({entries,categories=[],onCreateCategory,onDeleteCatego
     <ItemTypeField itemTypes={categories} value={form.category} onChange={value=>change('category',value)} onCreateItemType={onCreateCategory} onDeleteItemType={onDeleteCategory} fieldLabel="Item category *" noun="category"/>
     <Field label="Model *"><input required maxLength="120" value={form.model} onChange={event=>change('model',event.target.value)} placeholder="Model number"/></Field>
     <Field label="Serial *"><input required maxLength="120" value={form.serial} onChange={event=>change('serial',event.target.value)} placeholder="Serial number"/></Field>
+    {isTvItem(form.category)&&<LabelScanButton onResult={({model,serial})=>setForm(current=>({...current,...(model&&{model}),...(serial&&{serial})}))}/>}
     <Field label="Status *"><input required maxLength="120" value={form.status} onChange={event=>change('status',event.target.value)} placeholder="Repair status"/></Field>
     <Field label="Packaging *"><select required value={form.packaging} onChange={event=>change('packaging',event.target.value)}><option value="">Select packaging</option><option value="Original box">Original box</option><option value="Different box">Different box</option></select></Field>
     {form.packaging==='Different box'&&<Field label="Box type name *"><input required maxLength="120" value={form.boxType} onChange={event=>change('boxType',event.target.value)} placeholder="Box type name"/></Field>}
@@ -1268,6 +1296,7 @@ function DeliveryNotesPage({entries,itemTypes=[],onCreateItemType,onDeleteItemTy
    <ItemTypeField itemTypes={deliveryTypes} value={form.item} onChange={value=>change('item',value)} onCreateItemType={onCreateItemType} onDeleteItemType={onDeleteItemType} fieldLabel="Type *" showDelete={false}/>
    <Field label="Model *"><input required maxLength="120" value={form.model} onChange={event=>change('model',event.target.value)} placeholder="Model number"/></Field>
    <Field label="Serial *"><input required maxLength="120" value={form.serial} onChange={event=>change('serial',event.target.value)} placeholder="Serial number"/></Field>
+   {isTvItem(form.item)&&<LabelScanButton onResult={({model,serial})=>setForm(current=>({...current,...(model&&{model}),...(serial&&{serial})}))}/>}
   </div>
   <div className="form-actions"><span className="muted tiny">All delivery note details are required.</span><div className="data-form-actions">{editingId&&<button className="secondary" type="button" onClick={reset}>Cancel</button>}<button className="primary" disabled={busy}>{busy?'Saving…':editingId?'Save changes':'Add delivery note'}</button></div></div>
  </form>;
