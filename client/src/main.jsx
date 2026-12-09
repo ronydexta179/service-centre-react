@@ -165,7 +165,7 @@ function App(){
   }
   setAuthReady(true);
  });},[]);
- useEffect(()=>{if(!mobileNav)return;const closeOnOutsideClick=(event)=>{if(!(event.target instanceof Element)||!event.target.closest('.sidebar.open, .mobile-menu'))setMobileNav(false);};document.addEventListener('pointerdown',closeOnOutsideClick);return()=>document.removeEventListener('pointerdown',closeOnOutsideClick);},[mobileNav]);
+ useEffect(()=>{if(!mobileNav)return;const closeOnOutsideClick=(event)=>{if(!(event.target instanceof Element)||!event.target.closest('.sidebar.open, .mobile-menu'))setMobileNav(false);};const closeOnEscape=event=>{if(event.key==='Escape')setMobileNav(false);};document.addEventListener('pointerdown',closeOnOutsideClick);document.addEventListener('keydown',closeOnEscape);return()=>{document.removeEventListener('pointerdown',closeOnOutsideClick);document.removeEventListener('keydown',closeOnEscape);};},[mobileNav]);
  useEffect(()=>{
   if(!user){setRecords([]);setItemTypes([]);deletingRecordIdsRef.current=new Set();setDeletingRecordIds(new Set());setPettyCashEntries([]);setPettyCashFundLoads([]);setAppliances([]);setStoreRepairs([]);setReceiveNotes([]);setCalls([]);setInvoices([]);setPettyCashLoading(false);setPettyCashFundLoadsLoading(false);setAppliancesLoading(false);setStoreRepairsLoading(false);setReceiveNotesLoading(false);setCallsLoading(false);setInvoicesLoading(false);setLoading(false);return;}
   let active=true;
@@ -371,8 +371,8 @@ function App(){
  const active=nav.find(n=>n.id===page)?.label||'Dashboard';
  const allRecordCount=records.length+pettyCashEntries.length+pettyCashFundLoads.length+appliances.length+receiveNotes.length+calls.length;
  return <div className="app-shell">
-  <aside className={`sidebar ${mobileNav?'open':''}`}>
-   <div className="side-brand"><div className="brand-mark small"><Wrench size={18}/></div><div><strong>Service Centre</strong><span>RECORDS MANAGEMENT</span></div><button className="mobile-close" onClick={()=>setMobileNav(false)}><X/></button></div>
+  <aside id="workspace-navigation" className={`sidebar ${mobileNav?'open':''}`}>
+   <div className="side-brand"><div className="brand-mark small"><Wrench size={18}/></div><div><strong>Service Centre</strong><span>RECORDS MANAGEMENT</span></div><button className="mobile-close" aria-label="Close navigation" onClick={()=>setMobileNav(false)}><X/></button></div>
    <div className="workspace-label">WORKSPACE</div>
    <nav>{nav.map(item=>{
     const Icon=item.icon;
@@ -412,6 +412,8 @@ function FinancePage({entries,fundLoads,pettyCashLoading,fundLoadsLoading,invoic
  const [cashPeriod,setCashPeriod]=useState('month');
  const [cashMetric,setCashMetric]=useState('balance');
  const dateKey=date=>`${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;
+ const [invoiceMonth,setInvoiceMonth]=useState(()=>today().slice(0,7));
+ const [cashMonth,setCashMonth]=useState(()=>today().slice(0,7));
  const [invoiceDay,setInvoiceDay]=useState(()=>dateKey(new Date()));
  const [cashDay,setCashDay]=useState(()=>dateKey(new Date()));
  const weekStart=new Date();
@@ -422,19 +424,12 @@ function FinancePage({entries,fundLoads,pettyCashLoading,fundLoadsLoading,invoic
   day.setDate(weekStart.getDate()+index);
   return {value:dateKey(day),label:formatDate(dateKey(day))};
  });
- const currentMonthEnd=()=>{
-  const end=new Date();
-  end.setHours(0,0,0,0);
-  end.setMonth(end.getMonth()+1,0);
-  return dateKey(end);
+ const monthRange=month=>{
+  const [year,monthNumber]=month.split('-').map(Number);
+  return {start:`${month}-01`,end:dateKey(new Date(year,monthNumber,1))};
  };
- const currentMonthStart=()=>{
-  const start=new Date();
-  start.setHours(0,0,0,0);
-  start.setDate(1);
-  return dateKey(start);
- };
- const periodInvoices=invoices.filter(invoice=>invoicePeriod==='week'?invoice.invoiceDate===invoiceDay:isSameMonth(invoice.invoiceDate));
+ const invoiceMonthRange=monthRange(invoiceMonth);
+ const periodInvoices=invoices.filter(invoice=>invoicePeriod==='alltime'||(invoicePeriod==='week'?invoice.invoiceDate===invoiceDay:invoice.invoiceDate>=invoiceMonthRange.start&&invoice.invoiceDate<invoiceMonthRange.end));
  const invoiceTotalCents=periodInvoices.reduce((sum,invoice)=>sum+Math.round(Number(invoice.total||0)*100),0);
  const paidInvoices=periodInvoices.filter(invoice=>invoice.paymentStatus==='Already Paid');
  const pendingInvoices=periodInvoices.filter(invoice=>invoice.paymentStatus!=='Already Paid');
@@ -442,24 +437,25 @@ function FinancePage({entries,fundLoads,pettyCashLoading,fundLoadsLoading,invoic
   {label:'Already Paid',invoices:paidInvoices,className:'paid'},
   {label:'Pending Payment',invoices:pendingInvoices,className:'pending'},
  ].map(status=>({...status,totalCents:status.invoices.reduce((sum,invoice)=>sum+Math.round(Number(invoice.total||0)*100),0)}));
- const cashPeriodStart=cashPeriod==='week'?cashDay:currentMonthStart();
- const cashPeriodEnd=cashPeriod==='week'?cashDay:currentMonthEnd();
- const periodFundLoads=fundLoads.filter(load=>load.date>=cashPeriodStart&&load.date<=cashPeriodEnd);
- const periodExpenses=entries.filter(entry=>entry.date>=cashPeriodStart&&entry.date<=cashPeriodEnd);
+ const cashMonthRange=monthRange(cashMonth);
+ const cashPeriodEnd=cashPeriod==='week'?cashDay:cashPeriod==='month'?dateKey(new Date(Number(cashMonth.slice(0,4)),Number(cashMonth.slice(5,7)),0)):'';
+ const isInCashPeriod=date=>cashPeriod==='alltime'||(cashPeriod==='week'?date===cashDay:date>=cashMonthRange.start&&date<cashMonthRange.end);
+ const periodFundLoads=fundLoads.filter(load=>isInCashPeriod(load.date));
+ const periodExpenses=entries.filter(entry=>isInCashPeriod(entry.date));
  const periodFundsCents=periodFundLoads.reduce((sum,load)=>sum+Math.round(Number(load.amount||0)*100),0);
  const periodExpensesCents=periodExpenses.reduce((sum,entry)=>sum+Math.round(Number(entry.amount||0)*100),0);
- const cashBalanceCents=fundLoads.reduce((sum,load)=>load.date<=cashPeriodEnd?sum+Math.round(Number(load.amount||0)*100):sum,0)-entries.reduce((sum,entry)=>entry.date<=cashPeriodEnd?sum+Math.round(Number(entry.amount||0)*100):sum,0);
+ const cashBalanceCents=fundLoads.reduce((sum,load)=>cashPeriod==='alltime'||load.date<=cashPeriodEnd?sum+Math.round(Number(load.amount||0)*100):sum,0)-entries.reduce((sum,entry)=>cashPeriod==='alltime'||entry.date<=cashPeriodEnd?sum+Math.round(Number(entry.amount||0)*100):sum,0);
  const cashMetricDetails={
   funds:{title:'Petty-cash funds',value:fmtKes(periodFundsCents/100),note:`${periodFundLoads.length} fund loads in selected period`,icon:Wallet,tone:'green'},
   expenses:{title:'Petty-cash expenses',value:fmtKes(periodExpensesCents/100),note:`${periodExpenses.length} expenses in selected period`,icon:Activity,tone:'amber'},
-  balance:{title:'Petty-cash balance',value:fmtKes(cashBalanceCents/100),note:`Balance through ${fmt(cashPeriodEnd)}${cashBalanceCents<0?` · overdrawn by ${fmtKes(Math.abs(cashBalanceCents)/100)}`:''}`,icon:Wallet,tone:cashBalanceCents<0?'purple':'green'},
+  balance:{title:'Petty-cash balance',value:fmtKes(cashBalanceCents/100),note:`Balance through ${cashPeriod==='alltime'?'all time':fmt(cashPeriodEnd)}${cashBalanceCents<0?` · overdrawn by ${fmtKes(Math.abs(cashBalanceCents)/100)}`:''}`,icon:Wallet,tone:cashBalanceCents<0?'purple':'green'},
  }[cashMetric];
  return <div className="finance-page data-register">
   {section==='overview'&&<>
    <div className="page-intro"><div><p className="eyebrow">MONEY MANAGEMENT</p><h1>Overview</h1><p className="muted">Invoice totals and petty-cash position.</p></div></div>
    <div className="stats-grid finance-summary">
-    <FinanceOverviewCard title="Total invoiced" value={invoicesLoading?'…':fmtKes(invoiceTotalCents/100)} note={invoicesLoading?'Loading invoices':`${periodInvoices.length} invoices in selected period`} icon={FileText} tone="navy" period={invoicePeriod} onPeriodChange={setInvoicePeriod} periodDay={invoiceDay} onPeriodDayChange={setInvoiceDay} weekDays={weekDays} footer={!invoicesLoading&&<div className="invoice-status-breakdown">{invoiceStatusSummary.map(status=><div key={status.label}><span className={`invoice-status-label ${status.className}`}>{status.label}</span><strong>{fmtKes(status.totalCents/100)}</strong><small>{status.invoices.length} invoices</small></div>)}</div>}/>
-    <FinanceOverviewCard {...cashMetricDetails} value={pettyCashLoading||fundLoadsLoading?'…':cashMetricDetails.value} note={pettyCashLoading||fundLoadsLoading?'Loading cash records':cashMetricDetails.note} period={cashPeriod} onPeriodChange={setCashPeriod} periodDay={cashDay} onPeriodDayChange={setCashDay} weekDays={weekDays} selectedOption={cashMetric} options={[{value:'funds',label:'Funds'},{value:'expenses',label:'Expenses'},{value:'balance',label:'Balance'}]} onOptionChange={setCashMetric}/>
+    <FinanceOverviewCard title="Total invoiced" value={invoicesLoading?'…':fmtKes(invoiceTotalCents/100)} note={invoicesLoading?'Loading invoices':`${periodInvoices.length} invoices in selected period`} icon={FileText} tone="navy" period={invoicePeriod} onPeriodChange={setInvoicePeriod} periodMonth={invoiceMonth} onPeriodMonthChange={setInvoiceMonth} periodDay={invoiceDay} onPeriodDayChange={setInvoiceDay} weekDays={weekDays} footer={!invoicesLoading&&<div className="invoice-status-breakdown">{invoiceStatusSummary.map(status=><div key={status.label}><span className={`invoice-status-label ${status.className}`}>{status.label}</span><strong>{fmtKes(status.totalCents/100)}</strong><small>{status.invoices.length} invoices</small></div>)}</div>}/>
+    <FinanceOverviewCard {...cashMetricDetails} value={pettyCashLoading||fundLoadsLoading?'…':cashMetricDetails.value} note={pettyCashLoading||fundLoadsLoading?'Loading cash records':cashMetricDetails.note} period={cashPeriod} onPeriodChange={setCashPeriod} periodMonth={cashMonth} onPeriodMonthChange={setCashMonth} periodDay={cashDay} onPeriodDayChange={setCashDay} weekDays={weekDays} selectedOption={cashMetric} options={[{value:'funds',label:'Funds'},{value:'expenses',label:'Expenses'},{value:'balance',label:'Balance'}]} onOptionChange={setCashMetric}/>
    </div>
    <div className="finance-links">
     <section className="panel finance-link-card"><div className="finance-link-icon"><Wallet size={19}/></div><div className="finance-link-copy"><h2>Petty cash</h2><p>Manage fund loads, cash expenses, and the running balance.</p></div><button type="button" className="secondary" onClick={()=>setSection('pettyCash')}>Open petty cash</button></section>
@@ -484,10 +480,11 @@ function Stat({title,value,note,icon:Icon,tone}){
  </div>;
 }
 
-function FinanceOverviewCard({title,value,note,icon:Icon,tone,period,onPeriodChange,periodDay,onPeriodDayChange,weekDays,options,selectedOption,onOptionChange,footer}){
+function FinanceOverviewCard({title,value,note,icon:Icon,tone,period,onPeriodChange,periodMonth,onPeriodMonthChange,periodDay,onPeriodDayChange,weekDays,options,selectedOption,onOptionChange,footer}){
  return <div className="stat-card finance-stat-card">
   <div className="finance-stat-top"><div className={`stat-icon ${tone}`}><Icon size={19}/></div><div className="finance-period-selectors">
-   <label className="finance-period-select"><span>Period</span><select aria-label={`${title} period`} value={period} onChange={event=>onPeriodChange(event.target.value)}><option value="month">This month</option><option value="week">This week</option></select></label>
+   <label className="finance-period-select"><span>Period</span><select aria-label={`${title} period`} value={period} onChange={event=>onPeriodChange(event.target.value)}><option value="month">By month</option><option value="week">This week</option><option value="alltime">All time</option></select></label>
+   {period==='month'&&<label className="finance-period-select"><span>Month</span><input aria-label={`${title} month`} type="month" value={periodMonth} onChange={event=>onPeriodMonthChange(event.target.value)}/></label>}
    {period==='week'&&<label className="finance-period-select"><span>Day</span><select aria-label={`${title} day`} value={periodDay} onChange={event=>onPeriodDayChange(event.target.value)}>{weekDays.map(day=><option key={day.value} value={day.value}>{day.label}</option>)}</select></label>}
   </div></div>
   {options&&<div className="finance-stat-options" role="group" aria-label="Petty-cash metric">{options.map(option=><button type="button" key={option.value} className={selectedOption===option.value?'selected':''} aria-pressed={selectedOption===option.value} onClick={()=>onOptionChange(option.value)}>{option.label}</button>)}</div>}
