@@ -1,7 +1,5 @@
 const jobStatuses = ['Pending', 'Ready', 'Waiting-Spare', 'Collected', 'Replaced with new'];
 const applianceStatuses = ['Pending', 'Ready', 'Waiting-Spare'];
-export const STORE_REPAIR_CATEGORIES = ['Mobile phone', 'Tablet', 'Laptop', 'Desktop', 'TV', 'Appliance', 'Printer', 'Audio', 'Accessory', 'Other'];
-
 const textField = (key, label, required = false, type = 'text') => ({ key, label, required, type });
 const selectField = (key, label, options, required = false) => ({ key, label, required, type: 'select', options });
 
@@ -69,11 +67,11 @@ export const BULK_RECORD_CONFIGS = {
  },
  storeRepair: {
   label: 'Store repair items',
-  defaults: { category: 'Other', status: '', packaging: '', boxType: '' },
+  defaults: { category: '', status: '', packaging: '', boxType: '' },
   fields: [
    textField('jobCardOrCustomer', 'Job card or customer *', true),
    textField('contact', 'Contact *', true),
-   selectField('category', 'Category *', STORE_REPAIR_CATEGORIES, true),
+   textField('category', 'Category *', true),
    textField('model', 'Model *', true),
    textField('serial', 'Serial *', true),
    textField('status', 'Status *', true),

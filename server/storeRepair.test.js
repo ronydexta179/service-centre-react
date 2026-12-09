@@ -43,13 +43,13 @@ test('only the two supported stores and packaging options are accepted', async (
   await assert.rejects(record.validate(), error => Boolean(error.errors.store && error.errors.packaging));
 });
 
-test('store repairs accept supported item categories', async () => {
-  const record = new StoreRepair(item);
+test('store repairs accept any user-defined category', async () => {
+  const record = new StoreRepair({ ...item, category: 'Furniture' });
   await record.validate();
-  assert.equal(record.category, 'Appliance');
+  assert.equal(record.category, 'Furniture');
 });
 
-test('unsupported item categories are rejected', async () => {
-  const record = new StoreRepair({ ...item, category: 'Furniture' });
+test('blank item categories are rejected', async () => {
+  const record = new StoreRepair({ ...item, category: '  ' });
   await assert.rejects(record.validate(), /category/);
 });

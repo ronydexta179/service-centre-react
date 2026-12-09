@@ -12,7 +12,7 @@ import { Server } from 'socket.io';
 import cookieParser from 'cookie-parser';
 import jwt from 'jsonwebtoken';
 import { createGoogleSheetsBackup } from './googleSheetsBackup.js';
-import { StoreRepair } from './storeRepair.js';
+import { StoreRepair, StoreRepairCategory } from './storeRepair.js';
 
 dotenv.config({ path: new URL('.env', import.meta.url) });
 
@@ -665,6 +665,50 @@ registerCrudRoutes('/api/calls', CallRecord, ['callerName', 'recordedDate', 'rec
 registerCrudRoutes('/api/receive-notes', ReceiveNote, ['location', 'deliveryDate', 'item', 'model', 'serial'], 'receive-notes:changed', 'Delivery note', {
   backupEntityType: 'receiveNote',
 });
+app.get('/api/store-repair-categories', route(async (_req, res) => {
+  const [stored, used] = await Promise.all([
+    StoreRepairCategory.find().select('name').lean(),
+    StoreRepair.distinct('category'),
+  ]);
+  const byName = new Map();
+  for (const value of [...stored.map(({ name }) => name), ...used]) {
+    const name = typeof value === 'string' ? value.trim() : '';
+    if (name && !byName.has(name.toLowerCase())) byName.set(name.toLowerCase(), name);
+  }
+  res.json([...byName.values()].sort((a, b) => a.localeCompare(b)));
+}));
+
+app.post('/api/store-repair-categories', route(async (req, res) => {
+  const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
+  if (!name) return res.status(400).json({ error: 'Category is required.' });
+  if (name.length > 80) return res.status(400).json({ error: 'Category must be 80 characters or fewer.' });
+  const normalizedName = name.toLowerCase();
+  const existing = await StoreRepairCategory.findOne({ normalizedName });
+  if (existing) return res.json({ name: existing.name });
+  let category;
+  try {
+    category = await StoreRepairCategory.create({ name, normalizedName });
+  } catch (error) {
+    if (error.code !== 11000) throw error;
+    category = await StoreRepairCategory.findOne({ normalizedName });
+    if (!category) throw error;
+  }
+  io.emit('store-repair-categories:changed');
+  res.status(201).json({ name: category.name });
+}));
+
+app.delete('/api/store-repair-categories/:name', route(async (req, res) => {
+  const name = typeof req.params.name === 'string' ? req.params.name.trim() : '';
+  if (!name) return res.status(400).json({ error: 'Category is required.' });
+  if (await StoreRepair.exists({ category: { $regex: exactMatchPattern(name) } })) {
+    return res.status(409).json({ error: 'This category is used by existing items and cannot be deleted.' });
+  }
+  const deleted = await StoreRepairCategory.findOneAndDelete({ normalizedName: name.toLowerCase() });
+  if (!deleted) return res.status(404).json({ error: 'Category not found.' });
+  io.emit('store-repair-categories:changed');
+  res.status(204).end();
+}));
+
 registerCrudRoutes('/api/store-repairs', StoreRepair, ['store', 'jobCardOrCustomer', 'contact', 'category', 'model', 'serial', 'status', 'issue', 'packaging', 'boxType'], 'store-repairs:changed', 'Store repair item', {
   updateResource: async (id, changes) => {
     const item = await StoreRepair.findById(id);

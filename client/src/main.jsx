@@ -4,7 +4,7 @@ import { EmailAuthProvider, GoogleAuthProvider, onAuthStateChanged, reauthentica
 import { Activity, Archive, BarChart3, Bell, CalendarDays, Check, ChevronDown, ClipboardList, Clock3, Download, Eye, EyeOff, FilePlus2, FileText, Filter, LayoutDashboard, LogOut, Menu, Package, Phone, Plus, Search, Settings, ShieldCheck, Trash2, Wallet, Wrench, X } from 'lucide-react';
 import { auth, firebaseConfigured } from './firebase';
 import { apiRequest, clearSession, connectRealtime, createSession } from './api';
-import { BULK_RECORD_CONFIGS, STORE_REPAIR_CATEGORIES } from './bulkRecordConfig';
+import { BULK_RECORD_CONFIGS } from './bulkRecordConfig';
 import { formatDate } from './dateUtils';
 import { reportBreakdown, reportCsvRows, reportDateInRange, wardMovementShares } from './reportUtils';
 import './styles.css';
@@ -130,6 +130,7 @@ function App(){
  const [authReady,setAuthReady]=useState(false);
  const [records,setRecords]=useState([]);
  const [itemTypes,setItemTypes]=useState([]);
+ const [storeCategories,setStoreCategories]=useState([]);
  const [deletingRecordIds,setDeletingRecordIds]=useState(()=>new Set());
  const deletingRecordIdsRef=useRef(new Set());
  const [pettyCashEntries,setPettyCashEntries]=useState([]);
@@ -195,6 +196,10 @@ function App(){
    try{const data=await apiRequest(user,'/api/item-types');if(active)setItemTypes(data);}
    catch(e){console.error(e);if(active)setToast({message:`Could not load item types: ${e.message}`,type:'error'});}
   };
+  const loadStoreCategories=async()=>{
+   try{const data=await apiRequest(user,'/api/store-repair-categories');if(active)setStoreCategories(data);}
+   catch(e){console.error(e);if(active)setToast({message:`Could not load categories: ${e.message}`,type:'error'});}
+  };
   const loadResource=(path,setter,setResourceLoading,label)=>async()=>{
    try{const data=await apiRequest(user,path);if(active)setter(data);}
    catch(e){console.error(e);if(active)setToast({message:`Could not load ${label}: ${e.message}`,type:'error'});}
@@ -209,7 +214,7 @@ function App(){
   const loadInvoices=loadResource('/api/invoices',setInvoices,setInvoicesLoading,'invoices');
   loadRecords();
   loadItemTypes();
-  loadPettyCash();
+  loadStoreCategories();  loadPettyCash();
   loadPettyCashFundLoads();
   loadAppliances();
   loadStoreRepairs();
@@ -221,6 +226,8 @@ function App(){
    socket=connection;
    socket.on('records:changed',loadRecords);
    socket.on('item-types:changed',loadItemTypes);
+   socket.on('store-repair-categories:changed',loadStoreCategories);
+   socket.on('store-repairs:changed',loadStoreCategories);
    socket.on('petty-cash:changed',()=>{loadPettyCash();loadPettyCashFundLoads();});
    socket.on('appliances:changed',loadAppliances);
    socket.on('store-repairs:changed',loadStoreRepairs);
@@ -242,6 +249,17 @@ function App(){
   await apiRequest(user,`/api/item-types/${encodeURIComponent(name)}`,{method:'DELETE'});
   setItemTypes(current=>current.filter(type=>type.toLowerCase()!==name.toLowerCase()));
   notify(`Item type "${name}" deleted.`);
+  return true;
+ };
+ const createStoreCategory=async(name)=>{
+  const created=await apiRequest(user,'/api/store-repair-categories',{method:'POST',body:{name}});
+  setStoreCategories(current=>Array.from(new Map([...current,created.name].map(type=>[type.toLowerCase(),type])).values()).sort((first,second)=>first.localeCompare(second)));
+  return created.name;
+ };
+ const deleteStoreCategory=async(name)=>{
+  await apiRequest(user,`/api/store-repair-categories/${encodeURIComponent(name)}`,{method:'DELETE'});
+  setStoreCategories(current=>current.filter(type=>type.toLowerCase()!==name.toLowerCase()));
+  notify(`Category "${name}" deleted.`);
   return true;
  };
  const setRecordDeleting=(id,deleting)=>{
@@ -392,7 +410,7 @@ function App(){
     {page==='status'&&<RecordsPage page="status" records={records} allCount={records.length} search={search} setSearch={setSearch} recordType={recordType} setRecordType={setRecordType} loading={loading} onEdit={r=>setEditing(r)} onDelete={removeRecord} onNew={()=>{setEditing(null);setPage('new')}}/>}
     {page==='finance'&&<FinancePage entries={pettyCashEntries} fundLoads={pettyCashFundLoads} pettyCashLoading={pettyCashLoading} fundLoadsLoading={pettyCashFundLoadsLoading} invoices={invoices} invoicesLoading={invoicesLoading} onSaveEntry={(entry,id)=>saveResource('/api/petty-cash','Petty cash entry',entry,id)} onDeleteEntry={removeVerifiedPettyCashResource} onCreateDeleteChallenge={createPettyCashDeleteChallenge} onLoadFunds={(data,id)=>saveResource('/api/petty-cash/loads','Petty cash fund load',data,id)} onSaveInvoice={saveInvoice} onUpdateInvoicePayment={updateInvoicePayment}/>}
     {page==='appliances'&&<AppliancesPage entries={appliances} itemTypes={itemTypes} onCreateItemType={createItemType} onDeleteItemType={deleteItemType} loading={appliancesLoading} onSave={(entry,id)=>saveResource('/api/appliances','Home appliance entry',entry,id)} onDelete={id=>removeResource('/api/appliances','Home appliance entry',id)} onBulkSave={(data,id)=>bulkSaveResource('/api/appliances',data,id)}/>}
-    {page==='storeRepairs'&&<StoreRepairsPage entries={storeRepairs} loading={storeRepairsLoading} onExit={()=>setPage('dashboard')} onSave={(entry,id)=>saveResource('/api/store-repairs','Store repair item',entry,id)} onDelete={id=>removeResource('/api/store-repairs','Store repair item',id)} onBulkSave={(data,id)=>bulkSaveResource('/api/store-repairs',data,id)}/>}
+    {page==='storeRepairs'&&<StoreRepairsPage entries={storeRepairs} categories={storeCategories} onCreateCategory={createStoreCategory} onDeleteCategory={deleteStoreCategory} loading={storeRepairsLoading} onExit={()=>setPage('dashboard')} onSave={(entry,id)=>saveResource('/api/store-repairs','Store repair item',entry,id)} onDelete={id=>removeResource('/api/store-repairs','Store repair item',id)} onBulkSave={(data,id)=>bulkSaveResource('/api/store-repairs',data,id)}/>}
     {page==='receiveNotes'&&<DeliveryNotesPage entries={receiveNotes} itemTypes={itemTypes} onCreateItemType={createItemType} onDeleteItemType={deleteItemType} loading={receiveNotesLoading} onSave={(note,id)=>saveResource('/api/receive-notes','Delivery note',note,id)} onDelete={id=>removeResource('/api/receive-notes','Delivery note',id)} onBulkSave={(data,id)=>bulkSaveResource('/api/receive-notes',data,id)}/>}
     {page==='pendingCalls'&&<CallsPage calls={calls} loading={callsLoading} view="pending" onSave={(call,id)=>saveResource('/api/calls','Call',call,id)} onDelete={id=>removeResource('/api/calls','Call',id)}/>}
     {page==='reports'&&<Reports records={records} appliances={appliances} invoices={invoices} pettyCashEntries={pettyCashEntries} pettyCashFundLoads={pettyCashFundLoads} receiveNotes={receiveNotes} calls={calls} loading={loading} appliancesLoading={appliancesLoading} invoicesLoading={invoicesLoading} pettyCashLoading={pettyCashLoading} fundLoadsLoading={pettyCashFundLoadsLoading} receiveNotesLoading={receiveNotesLoading} callsLoading={callsLoading}/>}
@@ -753,7 +771,7 @@ function RecordForm({initial,itemTypes,onCreateItemType,onDeleteItemType,onSave,
  if(overlay)return <Overlay title={`Edit ${isGatePass?'gate pass':'job card'}`} onClose={onCancel}>{formElement}</Overlay>;
  return <div className="form-page"><div className="page-intro"><div><p className="eyebrow">RECORD INTAKE</p><h1>{initial?`Update ${isGatePass?'gate pass':'job card'}`:'Register a new record'}</h1><p className="muted">Choose a record category and complete its required details.</p></div><button className="secondary" onClick={onCancel}>Cancel</button></div>{formElement}</div>;
 }
-function ItemTypeField({itemTypes,value,onChange,onCreateItemType,onDeleteItemType,fieldLabel='Item type *',showDelete=true}){
+function ItemTypeField({itemTypes,value,onChange,onCreateItemType,onDeleteItemType,fieldLabel='Item type *',showDelete=true,noun='item type'}){
  const [open,setOpen]=useState(false);
  const [saving,setSaving]=useState(false);
  const [error,setError]=useState('');
@@ -829,23 +847,23 @@ function ItemTypeField({itemTypes,value,onChange,onCreateItemType,onDeleteItemTy
  return <div className="field">
   <span>{fieldLabel}</span>
   <div className="item-type-autocomplete" ref={controlRef}>
-   <input required maxLength="80" role="combobox" aria-label={fieldLabel.replace(' *','')} aria-autocomplete="list" aria-expanded={open} aria-controls="item-type-options" aria-activedescendant={open&&activeIndex>=0?`item-type-option-${activeIndex}`:undefined} value={value} placeholder="Type or select an item type" onFocus={()=>setOpen(true)} onChange={event=>{onChange(event.target.value);setOpen(true);setError('');setActiveIndex(-1);}} onKeyDown={handleKeyDown}/>
+   <input required maxLength="80" role="combobox" aria-label={fieldLabel.replace(' *','')} aria-autocomplete="list" aria-expanded={open} aria-controls="item-type-options" aria-activedescendant={open&&activeIndex>=0?`item-type-option-${activeIndex}`:undefined} value={value} placeholder={`Type or select ${noun==='item type'?'an item type':`a ${noun}`}`} onFocus={()=>setOpen(true)} onChange={event=>{onChange(event.target.value);setOpen(true);setError('');setActiveIndex(-1);}} onKeyDown={handleKeyDown}/>
    {open&&<div className="item-type-dropdown">
     {canCreate&&<button type="button" className="item-type-create-option" disabled={saving} onMouseDown={event=>event.preventDefault()} onClick={createType}><Plus size={15}/><span>{saving?'Creating…':<>Create <strong>“{name}”</strong></>}</span></button>}
     <div id="item-type-options" role="listbox" aria-label="Available item types">
      {filteredTypes.map((type,index)=><div className="item-type-option-row" role="group" key={type}>
       <button type="button" role="option" id={`item-type-option-${index}`} aria-selected={type.toLowerCase()===value.toLowerCase()} className={`item-type-option ${index===activeIndex?'active':''}`} onMouseDown={event=>event.preventDefault()} onClick={()=>selectType(type)}>{type}</button>
-      {showDelete&&<button type="button" className="item-type-delete" aria-label={`Delete item type ${type}`} title={`Delete ${type}`} onMouseDown={event=>event.preventDefault()} onClick={()=>{setDeletingType(type);setDeleteError('');}}><Trash2 size={14}/></button>}
+      {showDelete&&<button type="button" className="item-type-delete" aria-label={`Delete ${noun} ${type}`} title={`Delete ${type}`} onMouseDown={event=>event.preventDefault()} onClick={()=>{setDeletingType(type);setDeleteError('');}}><Trash2 size={14}/></button>}
      </div>)}
-     {!filteredTypes.length&&!canCreate&&<div className="item-type-no-results">No matching item types.</div>}
+     {!filteredTypes.length&&!canCreate&&<div className="item-type-no-results">No matching {noun}s.</div>}
     </div>
    </div>}
   </div>
   {error&&<p className="error" role="alert">{error}</p>}
-  {deletingType&&<Overlay title="Delete item type?" className="item-type-delete-dialog" onClose={()=>{if(!deleteBusy)setDeletingType('');}}>
-   <p className="muted">Delete <strong>{deletingType}</strong> from the available item types? Types used by existing records cannot be deleted.</p>
+  {deletingType&&<Overlay title={`Delete ${noun}?`} className="item-type-delete-dialog" onClose={()=>{if(!deleteBusy)setDeletingType('');}}>
+   <p className="muted">Delete <strong>{deletingType}</strong> from the available {noun}s? Entries used by existing records cannot be deleted.</p>
    {deleteError&&<p className="error" role="alert">{deleteError}</p>}
-   <div className="delete-confirmation-actions"><button type="button" className="secondary" disabled={deleteBusy} onClick={()=>setDeletingType('')}>Cancel</button><button type="button" className="secondary danger-action" disabled={deleteBusy} onClick={confirmDeleteType}>{deleteBusy?'Deleting…':'Delete type'}</button></div>
+   <div className="delete-confirmation-actions"><button type="button" className="secondary" disabled={deleteBusy} onClick={()=>setDeletingType('')}>Cancel</button><button type="button" className="secondary danger-action" disabled={deleteBusy} onClick={confirmDeleteType}>{deleteBusy?'Deleting…':`Delete ${noun==='item type'?'type':noun}`}</button></div>
   </Overlay>}
  </div>;
 }
@@ -1142,7 +1160,7 @@ function AppliancesPage({entries,itemTypes,onCreateItemType,onDeleteItemType,loa
  </div>
 }
 
-function StoreRepairsPage({entries,loading,onExit,onSave,onDelete,onBulkSave}){
+function StoreRepairsPage({entries,categories=[],onCreateCategory,onDeleteCategory,loading,onExit,onSave,onDelete,onBulkSave}){
  const emptyForm=()=>({jobCardOrCustomer:'',contact:'',category:'',model:'',serial:'',status:'',issue:'',packaging:'',boxType:''});
  const [store,setStore]=useState('');
  const [choosingStore,setChoosingStore]=useState(true);
@@ -1151,6 +1169,8 @@ function StoreRepairsPage({entries,loading,onExit,onSave,onDelete,onBulkSave}){
  const [editingId,setEditingId]=useState(null);
  const [busy,setBusy]=useState(false);
  const [search,setSearch]=useState('');
+ const [keepAdding,setKeepAdding]=useState(false);
+ const [formKey,setFormKey]=useState(0);
  const change=(field,value)=>setForm(current=>({...current,[field]:value}));
  const closeForm=()=>{setShowForm(false);setEditingId(null);setForm(emptyForm());};
  const chooseStore=value=>{setStore(value);setSearch('');setChoosingStore(false);};
@@ -1163,8 +1183,11 @@ function StoreRepairsPage({entries,loading,onExit,onSave,onDelete,onBulkSave}){
   event.preventDefault();
   setBusy(true);
   try{
-   const saved=await onSave({...form,store,boxType:form.packaging==='Different box'?form.boxType:''},editingId);
-   if(saved)closeForm();
+   const saved=await onSave({...form,category:form.category.trim(),store,boxType:form.packaging==='Different box'?form.boxType:''},editingId);
+   if(saved&&keepAdding&&!editingId){
+    setForm({...emptyForm(),category:form.category.trim(),packaging:form.packaging});
+    setFormKey(current=>current+1);
+   }else if(saved)closeForm();
   }finally{setBusy(false);}
  };
  const storeEntries=entries.filter(entry=>entry.store===store);
@@ -1189,17 +1212,17 @@ function StoreRepairsPage({entries,loading,onExit,onSave,onDelete,onBulkSave}){
    <div className="store-choice-actions"><button type="button" className="secondary" onClick={()=>chooseStore('MainStore')}>MainStore</button><button type="button" className="secondary" onClick={()=>chooseStore('Spare store')}>Spare store</button></div>
   </Overlay>}
   {showForm&&<Overlay title={editingId?'Edit store repair item':`Add item to ${store}`} onClose={closeForm}>
-   <form className="panel data-form" onSubmit={submit}><div className="data-form-grid">
+   <form key={formKey} className="panel data-form" onSubmit={submit}><div className="data-form-grid">
     <Field label="Job card or customer name *"><input required maxLength="120" value={form.jobCardOrCustomer} onChange={event=>change('jobCardOrCustomer',event.target.value)} placeholder="Job card number or customer name"/></Field>
     <Field label="Contact *"><input required maxLength="120" value={form.contact} onChange={event=>change('contact',event.target.value)} placeholder="Phone number"/></Field>
-    <Field label="Item category *"><select required value={form.category} onChange={event=>change('category',event.target.value)}><option value="">Select category</option>{STORE_REPAIR_CATEGORIES.map(category=><option key={category} value={category}>{category}</option>)}</select></Field>
+    <ItemTypeField itemTypes={categories} value={form.category} onChange={value=>change('category',value)} onCreateItemType={onCreateCategory} onDeleteItemType={onDeleteCategory} fieldLabel="Item category *" noun="category"/>
     <Field label="Model *"><input required maxLength="120" value={form.model} onChange={event=>change('model',event.target.value)} placeholder="Model number"/></Field>
     <Field label="Serial *"><input required maxLength="120" value={form.serial} onChange={event=>change('serial',event.target.value)} placeholder="Serial number"/></Field>
     <Field label="Status *"><input required maxLength="120" value={form.status} onChange={event=>change('status',event.target.value)} placeholder="Repair status"/></Field>
     <Field label="Packaging *"><select required value={form.packaging} onChange={event=>change('packaging',event.target.value)}><option value="">Select packaging</option><option value="Original box">Original box</option><option value="Different box">Different box</option></select></Field>
     {form.packaging==='Different box'&&<Field label="Box type name *"><input required maxLength="120" value={form.boxType} onChange={event=>change('boxType',event.target.value)} placeholder="Box type name"/></Field>}
     <Field label="Issue *" wide><textarea required maxLength="2000" rows="3" value={form.issue} onChange={event=>change('issue',event.target.value)} placeholder="Describe the issue…"/></Field>
-   </div><div className="form-actions"><span className="muted tiny">All fields are required.</span><div className="data-form-actions"><button type="button" className="secondary" onClick={closeForm} disabled={busy}>Cancel</button><button className="primary" disabled={busy}>{busy?'Saving…':editingId?'Save changes':'Add item'}</button></div></div></form>
+   </div><div className="form-actions"><div className="record-form-options">{!editingId&&<div className="record-continue-option"><button type="button" role="switch" aria-checked={keepAdding} aria-label="Add multiple items" className={`record-continue-toggle ${keepAdding?'enabled':''}`} onClick={()=>setKeepAdding(value=>!value)}><span/></button><span>Add multiple items</span></div>}<span className="muted tiny">All fields are required.</span></div><div className="data-form-actions"><button type="button" className="secondary" onClick={closeForm} disabled={busy}>{keepAdding&&!editingId?'Done':'Cancel'}</button><button className="primary" disabled={busy}>{busy?'Saving…':editingId?'Save changes':'Add item'}</button></div></div></form>
   </Overlay>}
  </div>;
 }
