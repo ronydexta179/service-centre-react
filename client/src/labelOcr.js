@@ -80,16 +80,38 @@ async function prepareImage(file, maxSide = 2400) {
   return canvas;
 }
 
+const isBarcodeSerial = value => /^[A-Z0-9]{12,28}$/.test(value) && hasDigit(value) && hasLetter(value);
+
+// The serial is printed as a Code 128 barcode on batch stickers; decoding it is exact, unlike reading text.
+async function readBarcodeSerial(canvas) {
+  try {
+    const [{ prepareZXingModule, readBarcodes }, { default: wasmUrl }] = await Promise.all([
+      import('zxing-wasm/reader'),
+      import('zxing-wasm/reader/zxing_reader.wasm?url'),
+    ]);
+    prepareZXingModule({ overrides: { locateFile: (path, prefix) => (path.endsWith('.wasm') ? wasmUrl : prefix + path) }, fireImmediately: true });
+    const image = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height);
+    const results = await readBarcodes(image, { tryHarder: true, tryRotate: true, maxNumberOfSymbols: 6 });
+    return results.map(result => result.text.trim().toUpperCase()).find(isBarcodeSerial) || '';
+  } catch {
+    return '';
+  }
+}
+
 export async function scanLabel(file, onProgress) {
   const { createWorker } = await import('tesseract.js');
   let source = file;
-  try { source = await prepareImage(file); } catch { /* fall back to the original image */ }
+  let barcodeSerial = '';
+  try {
+    source = await prepareImage(file);
+    barcodeSerial = await readBarcodeSerial(source);
+  } catch { /* fall back to the original image */ }
   const worker = await createWorker('eng', 1, {
     logger: message => { if (message.status === 'recognizing text') onProgress?.(Math.round(message.progress * 100)); },
   });
   try {
     let text = '';
-    let result = { model: '', serial: '' };
+    let result = { model: '', serial: barcodeSerial };
     for (const mode of ['3', '11']) {
       await worker.setParameters({ tessedit_pageseg_mode: mode });
       const { data } = await worker.recognize(source);
