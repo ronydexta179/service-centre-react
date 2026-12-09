@@ -37,6 +37,11 @@ const sheetDefinitions = {
     columns: ['Mongo ID', 'Location', 'Date of Delivery', 'Item', 'Model', 'Serial'],
     values: (id, record) => [id, record.location, record.deliveryDate, record.item, record.model, record.serial],
   },
+  storeRepair: {
+    title: 'Store Repairs',
+    columns: ['Mongo ID', 'Store', 'Job Card or Customer', 'Contact', 'Model', 'Serial', 'Status', 'Issue', 'Packaging', 'Box Type'],
+    values: (id, record) => [id, record.store, record.jobCardOrCustomer, record.contact, record.model, record.serial, record.status, record.issue, record.packaging, record.boxType],
+  },
   invoice: {
     title: 'Invoices',
     columns: ['Mongo ID', 'Invoice Number', 'Invoice Date', 'Due Date', 'Client Name', 'Client Contact', 'Client Email', 'Billing Address', 'Payment Terms', 'Currency', 'Line Items', 'Subtotal', 'VAT Rate (%)', 'VAT Amount', 'Total', 'Bank', 'PayBill', 'Account', 'Payment Status'],

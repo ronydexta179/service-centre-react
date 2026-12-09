@@ -12,6 +12,7 @@ import { Server } from 'socket.io';
 import cookieParser from 'cookie-parser';
 import jwt from 'jsonwebtoken';
 import { createGoogleSheetsBackup } from './googleSheetsBackup.js';
+import { StoreRepair } from './storeRepair.js';
 
 dotenv.config({ path: new URL('.env', import.meta.url) });
 
@@ -664,6 +665,15 @@ registerCrudRoutes('/api/calls', CallRecord, ['callerName', 'recordedDate', 'rec
 registerCrudRoutes('/api/receive-notes', ReceiveNote, ['location', 'deliveryDate', 'item', 'model', 'serial'], 'receive-notes:changed', 'Delivery note', {
   backupEntityType: 'receiveNote',
 });
+registerCrudRoutes('/api/store-repairs', StoreRepair, ['store', 'jobCardOrCustomer', 'contact', 'model', 'serial', 'status', 'issue', 'packaging', 'boxType'], 'store-repairs:changed', 'Store repair item', {
+  updateResource: async (id, changes) => {
+    const item = await StoreRepair.findById(id);
+    if (!item) return null;
+    item.set(changes);
+    return item.save();
+  },
+  backupEntityType: 'storeRepair',
+});
 registerCrudRoutes('/api/invoices', Invoice, ['paymentStatus', 'invoiceDate', 'dueDate', 'clientName', 'clientContact', 'clientEmail', 'billingAddress', 'paymentTerms', 'bankName', 'payBillNumber', 'accountNumber', 'currency', 'taxRate', 'lineItems'], 'invoices:changed', 'Invoice', {
   updateResource: async (id, changes, user) => {
     const invoice = await Invoice.findById(id);
@@ -726,6 +736,7 @@ async function start() {
     { entityType: 'homeAppliance', model: HomeAppliance },
     { entityType: 'call', model: CallRecord },
     { entityType: 'receiveNote', model: ReceiveNote },
+    { entityType: 'storeRepair', model: StoreRepair },
     { entityType: 'invoice', model: Invoice },
   ]);
   googleSheetsBackup.start();

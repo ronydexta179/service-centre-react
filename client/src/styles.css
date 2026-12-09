@@ -406,6 +406,9 @@
 .sidebar nav .nav-item:active{transform:translateX(2px) scale(.98)}
 .sidebar nav .nav-item.active{animation:sidebar-action-select .22s ease-out}
 .sidebar nav .nav-item:focus-visible{outline:2px solid #72c9bf;outline-offset:2px}
+.store-repair-actions,.store-choice-actions{display:flex;gap:10px;flex-wrap:wrap}
+.store-choice-actions{margin-top:20px}
+.store-choice-actions button{flex:1}
 @keyframes sidebar-action-select{from{opacity:.72;transform:translateX(-5px)}to{opacity:1;transform:translateX(0)}}
 @media(prefers-reduced-motion:reduce){
  .sidebar nav .nav-item,.sidebar nav .nav-item svg{transition:none}

@@ -24,6 +24,7 @@ const nav = [
   { id:'status', label:'Work status', icon:Activity },
   { id:'finance', label:'Finance', icon:Wallet },
   { id:'appliances', label:'Home appliances', icon:Package },
+  { id:'storeRepairs', label:'Store repairs', icon:Wrench },
   { id:'receiveNotes', label:'Delivery notes', icon:Archive },
   { id:'pendingCalls', label:'Pending calls', icon:Phone },
   { id:'reports', label:'Reports', icon:BarChart3 },
@@ -134,12 +135,14 @@ function App(){
  const [pettyCashEntries,setPettyCashEntries]=useState([]);
  const [pettyCashFundLoads,setPettyCashFundLoads]=useState([]);
  const [appliances,setAppliances]=useState([]);
+ const [storeRepairs,setStoreRepairs]=useState([]);
  const [receiveNotes,setReceiveNotes]=useState([]);
  const [calls,setCalls]=useState([]);
  const [invoices,setInvoices]=useState([]);
  const [pettyCashLoading,setPettyCashLoading]=useState(true);
  const [pettyCashFundLoadsLoading,setPettyCashFundLoadsLoading]=useState(true);
  const [appliancesLoading,setAppliancesLoading]=useState(true);
+ const [storeRepairsLoading,setStoreRepairsLoading]=useState(true);
  const [receiveNotesLoading,setReceiveNotesLoading]=useState(true);
  const [callsLoading,setCallsLoading]=useState(true);
  const [invoicesLoading,setInvoicesLoading]=useState(true);
@@ -164,7 +167,7 @@ function App(){
  });},[]);
  useEffect(()=>{if(!mobileNav)return;const closeOnOutsideClick=(event)=>{if(!(event.target instanceof Element)||!event.target.closest('.sidebar.open, .mobile-menu'))setMobileNav(false);};document.addEventListener('pointerdown',closeOnOutsideClick);return()=>document.removeEventListener('pointerdown',closeOnOutsideClick);},[mobileNav]);
  useEffect(()=>{
-  if(!user){setRecords([]);setItemTypes([]);deletingRecordIdsRef.current=new Set();setDeletingRecordIds(new Set());setPettyCashEntries([]);setPettyCashFundLoads([]);setAppliances([]);setReceiveNotes([]);setCalls([]);setInvoices([]);setPettyCashLoading(false);setPettyCashFundLoadsLoading(false);setAppliancesLoading(false);setReceiveNotesLoading(false);setCallsLoading(false);setInvoicesLoading(false);setLoading(false);return;}
+  if(!user){setRecords([]);setItemTypes([]);deletingRecordIdsRef.current=new Set();setDeletingRecordIds(new Set());setPettyCashEntries([]);setPettyCashFundLoads([]);setAppliances([]);setStoreRepairs([]);setReceiveNotes([]);setCalls([]);setInvoices([]);setPettyCashLoading(false);setPettyCashFundLoadsLoading(false);setAppliancesLoading(false);setStoreRepairsLoading(false);setReceiveNotesLoading(false);setCallsLoading(false);setInvoicesLoading(false);setLoading(false);return;}
   let active=true;
   let socket;
   const sessionRefreshTimer=window.setInterval(async()=>{
@@ -179,6 +182,7 @@ function App(){
   setPettyCashLoading(true);
   setPettyCashFundLoadsLoading(true);
   setAppliancesLoading(true);
+  setStoreRepairsLoading(true);
   setReceiveNotesLoading(true);
   setCallsLoading(true);
   setInvoicesLoading(true);
@@ -199,6 +203,7 @@ function App(){
   const loadPettyCash=loadResource('/api/petty-cash',setPettyCashEntries,setPettyCashLoading,'petty cash entries');
   const loadPettyCashFundLoads=loadResource('/api/petty-cash/loads',setPettyCashFundLoads,setPettyCashFundLoadsLoading,'petty cash fund loads');
   const loadAppliances=loadResource('/api/appliances',setAppliances,setAppliancesLoading,'home appliances');
+  const loadStoreRepairs=loadResource('/api/store-repairs',setStoreRepairs,setStoreRepairsLoading,'store repair items');
   const loadReceiveNotes=loadResource('/api/receive-notes',setReceiveNotes,setReceiveNotesLoading,'delivery notes');
   const loadCalls=loadResource('/api/calls',setCalls,setCallsLoading,'calls');
   const loadInvoices=loadResource('/api/invoices',setInvoices,setInvoicesLoading,'invoices');
@@ -207,6 +212,7 @@ function App(){
   loadPettyCash();
   loadPettyCashFundLoads();
   loadAppliances();
+  loadStoreRepairs();
   loadReceiveNotes();
   loadCalls();
   loadInvoices();
@@ -217,6 +223,7 @@ function App(){
    socket.on('item-types:changed',loadItemTypes);
    socket.on('petty-cash:changed',()=>{loadPettyCash();loadPettyCashFundLoads();});
    socket.on('appliances:changed',loadAppliances);
+   socket.on('store-repairs:changed',loadStoreRepairs);
    socket.on('receive-notes:changed',loadReceiveNotes);
    socket.on('calls:changed',loadCalls);
    socket.on('invoices:changed',loadInvoices);
@@ -312,6 +319,7 @@ function App(){
    if(path==='/api/petty-cash')updateEntries(setPettyCashEntries);
    if(path==='/api/petty-cash/loads')updateEntries(setPettyCashFundLoads);
    if(path==='/api/appliances')updateEntries(setAppliances);
+   if(path==='/api/store-repairs')updateEntries(setStoreRepairs);
    if(path==='/api/receive-notes')updateEntries(setReceiveNotes);
    if(path==='/api/calls')updateEntries(setCalls);
    notify(`${label} ${id?'updated':'added'} successfully.`);
@@ -334,6 +342,7 @@ function App(){
    if(path==='/api/petty-cash')setPettyCashEntries(current=>current.filter(entry=>entry.id!==id));
    if(path==='/api/petty-cash/loads')setPettyCashFundLoads(current=>current.filter(entry=>entry.id!==id));
    if(path==='/api/appliances')setAppliances(current=>current.filter(entry=>entry.id!==id));
+   if(path==='/api/store-repairs')setStoreRepairs(current=>current.filter(entry=>entry.id!==id));
    if(path==='/api/receive-notes')setReceiveNotes(current=>current.filter(entry=>entry.id!==id));
    if(path==='/api/calls')setCalls(current=>current.filter(entry=>entry.id!==id));
    notify(`${label} deleted.`);
@@ -383,6 +392,7 @@ function App(){
     {page==='status'&&<RecordsPage page="status" records={records} allCount={records.length} search={search} setSearch={setSearch} recordType={recordType} setRecordType={setRecordType} loading={loading} onEdit={r=>setEditing(r)} onDelete={removeRecord} onNew={()=>{setEditing(null);setPage('new')}}/>}
     {page==='finance'&&<FinancePage entries={pettyCashEntries} fundLoads={pettyCashFundLoads} pettyCashLoading={pettyCashLoading} fundLoadsLoading={pettyCashFundLoadsLoading} invoices={invoices} invoicesLoading={invoicesLoading} onSaveEntry={(entry,id)=>saveResource('/api/petty-cash','Petty cash entry',entry,id)} onDeleteEntry={removeVerifiedPettyCashResource} onCreateDeleteChallenge={createPettyCashDeleteChallenge} onLoadFunds={(data,id)=>saveResource('/api/petty-cash/loads','Petty cash fund load',data,id)} onSaveInvoice={saveInvoice} onUpdateInvoicePayment={updateInvoicePayment}/>}
     {page==='appliances'&&<AppliancesPage entries={appliances} itemTypes={itemTypes} onCreateItemType={createItemType} onDeleteItemType={deleteItemType} loading={appliancesLoading} onSave={(entry,id)=>saveResource('/api/appliances','Home appliance entry',entry,id)} onDelete={id=>removeResource('/api/appliances','Home appliance entry',id)} onBulkSave={(data,id)=>bulkSaveResource('/api/appliances',data,id)}/>}
+    {page==='storeRepairs'&&<StoreRepairsPage entries={storeRepairs} loading={storeRepairsLoading} onExit={()=>setPage('dashboard')} onSave={(entry,id)=>saveResource('/api/store-repairs','Store repair item',entry,id)} onDelete={id=>removeResource('/api/store-repairs','Store repair item',id)}/>}
     {page==='receiveNotes'&&<DeliveryNotesPage entries={receiveNotes} itemTypes={itemTypes} onCreateItemType={createItemType} onDeleteItemType={deleteItemType} loading={receiveNotesLoading} onSave={(note,id)=>saveResource('/api/receive-notes','Delivery note',note,id)} onDelete={id=>removeResource('/api/receive-notes','Delivery note',id)} onBulkSave={(data,id)=>bulkSaveResource('/api/receive-notes',data,id)}/>}
     {page==='pendingCalls'&&<CallsPage calls={calls} loading={callsLoading} view="pending" onSave={(call,id)=>saveResource('/api/calls','Call',call,id)} onDelete={id=>removeResource('/api/calls','Call',id)}/>}
     {page==='reports'&&<Reports records={records} appliances={appliances} invoices={invoices} pettyCashEntries={pettyCashEntries} pettyCashFundLoads={pettyCashFundLoads} receiveNotes={receiveNotes} calls={calls} loading={loading} appliancesLoading={appliancesLoading} invoicesLoading={invoicesLoading} pettyCashLoading={pettyCashLoading} fundLoadsLoading={pettyCashFundLoadsLoading} receiveNotesLoading={receiveNotesLoading} callsLoading={callsLoading}/>}
@@ -1133,6 +1143,65 @@ function AppliancesPage({entries,itemTypes,onCreateItemType,onDeleteItemType,loa
    <div className="table-foot">Showing {sortedEntries.length} of {entries.length} appliance records</div>
   </div>
  </div>
+}
+
+function StoreRepairsPage({entries,loading,onExit,onSave,onDelete}){
+ const emptyForm=()=>({jobCardOrCustomer:'',contact:'',model:'',serial:'',status:'',issue:'',packaging:'',boxType:''});
+ const [store,setStore]=useState('');
+ const [choosingStore,setChoosingStore]=useState(true);
+ const [showForm,setShowForm]=useState(false);
+ const [form,setForm]=useState(emptyForm);
+ const [editingId,setEditingId]=useState(null);
+ const [busy,setBusy]=useState(false);
+ const [search,setSearch]=useState('');
+ const change=(field,value)=>setForm(current=>({...current,[field]:value}));
+ const closeForm=()=>{setShowForm(false);setEditingId(null);setForm(emptyForm());};
+ const chooseStore=value=>{setStore(value);setSearch('');setChoosingStore(false);};
+ const edit=entry=>{
+  setForm({jobCardOrCustomer:entry.jobCardOrCustomer,contact:entry.contact,model:entry.model,serial:entry.serial,status:entry.status,issue:entry.issue,packaging:entry.packaging,boxType:entry.boxType||''});
+  setEditingId(entry.id);
+  setShowForm(true);
+ };
+ const submit=async event=>{
+  event.preventDefault();
+  setBusy(true);
+  try{
+   const saved=await onSave({...form,store,boxType:form.packaging==='Different box'?form.boxType:''},editingId);
+   if(saved)closeForm();
+  }finally{setBusy(false);}
+ };
+ const storeEntries=entries.filter(entry=>entry.store===store);
+ const term=search.trim().toLowerCase();
+ const visible=storeEntries.filter(entry=>!term||[entry.jobCardOrCustomer,entry.contact,entry.model,entry.serial,entry.status,entry.issue,entry.packaging,entry.boxType].some(value=>String(value||'').toLowerCase().includes(term)));
+ return <div className="data-register">
+  {store&&<>
+   <div className="page-intro"><div><p className="eyebrow">ITEMS WAITING REPAIR</p><h1>{store}</h1><p className="muted">{storeEntries.length} store repair items</p></div><div className="store-repair-actions"><button type="button" className="secondary" onClick={()=>setChoosingStore(true)}>Change store</button><button type="button" className="primary" onClick={()=>{setForm(emptyForm());setEditingId(null);setShowForm(true);}}><Plus size={16}/> Add item</button></div></div>
+   <div className="panel table-panel data-table">
+    <div className="table-toolbar"><label className="search-box"><Search size={16}/><input aria-label="Search store repair items" value={search} onChange={event=>setSearch(event.target.value)} placeholder="Search job card, customer, model…"/></label></div>
+    {loading?<div className="empty">Loading store repair items…</div>:visible.length===0?<Empty text={storeEntries.length?'No matching store repair items.':'No items in this store yet.'}/>:
+     <div className="table-scroll"><table><thead><tr><th>Job card / customer</th><th>Contact</th><th>Model</th><th>Serial</th><th>Status</th><th>Issue</th><th>Packaging</th><th>Registered by</th><th>Updated by</th><th>Actions</th></tr></thead><tbody>
+      {visible.map(entry=><tr key={entry.id}><td><strong>{entry.jobCardOrCustomer}</strong></td><td>{entry.contact}</td><td>{entry.model}</td><td>{entry.serial}</td><td>{entry.status}</td><td className="issue-cell" title={entry.issue}>{entry.issue}</td><td>{entry.packaging}{entry.packaging==='Different box'?` - ${entry.boxType}`:''}</td><td>{entry.createdBy||'—'}</td><td>{entry.updatedBy||'—'}</td><td><div className="action-buttons"><button type="button" className="icon-btn" title="Edit store repair item" aria-label={`Edit ${entry.jobCardOrCustomer}`} onClick={()=>edit(entry)}><Settings size={16}/></button><button type="button" className="icon-btn danger" title="Delete store repair item" aria-label={`Delete ${entry.jobCardOrCustomer}`} onClick={()=>onDelete(entry.id)}><Trash2 size={16}/></button></div></td></tr>)}
+     </tbody></table></div>}
+    <div className="table-foot">Showing {visible.length} of {storeEntries.length} items</div>
+   </div>
+  </>}
+  {choosingStore&&<Overlay title="Choose a store" onClose={()=>store?setChoosingStore(false):onExit()}>
+   <p className="muted">Select the store containing the items waiting for repair.</p>
+   <div className="store-choice-actions"><button type="button" className="secondary" onClick={()=>chooseStore('MainStore')}>MainStore</button><button type="button" className="secondary" onClick={()=>chooseStore('Spare store')}>Spare store</button></div>
+  </Overlay>}
+  {showForm&&<Overlay title={editingId?'Edit store repair item':`Add item to ${store}`} onClose={closeForm}>
+   <form className="panel data-form" onSubmit={submit}><div className="data-form-grid">
+    <Field label="Job card or customer name *"><input required maxLength="120" value={form.jobCardOrCustomer} onChange={event=>change('jobCardOrCustomer',event.target.value)} placeholder="Job card number or customer name"/></Field>
+    <Field label="Contact *"><input required maxLength="120" value={form.contact} onChange={event=>change('contact',event.target.value)} placeholder="Phone number"/></Field>
+    <Field label="Model *"><input required maxLength="120" value={form.model} onChange={event=>change('model',event.target.value)} placeholder="Model number"/></Field>
+    <Field label="Serial *"><input required maxLength="120" value={form.serial} onChange={event=>change('serial',event.target.value)} placeholder="Serial number"/></Field>
+    <Field label="Status *"><input required maxLength="120" value={form.status} onChange={event=>change('status',event.target.value)} placeholder="Repair status"/></Field>
+    <Field label="Packaging *"><select required value={form.packaging} onChange={event=>change('packaging',event.target.value)}><option value="">Select packaging</option><option value="Original box">Original box</option><option value="Different box">Different box</option></select></Field>
+    {form.packaging==='Different box'&&<Field label="Box type name *"><input required maxLength="120" value={form.boxType} onChange={event=>change('boxType',event.target.value)} placeholder="Box type name"/></Field>}
+    <Field label="Issue *" wide><textarea required maxLength="2000" rows="3" value={form.issue} onChange={event=>change('issue',event.target.value)} placeholder="Describe the issue…"/></Field>
+   </div><div className="form-actions"><span className="muted tiny">All fields are required.</span><div className="data-form-actions"><button type="button" className="secondary" onClick={closeForm} disabled={busy}>Cancel</button><button className="primary" disabled={busy}>{busy?'Saving…':editingId?'Save changes':'Add item'}</button></div></div></form>
+  </Overlay>}
+ </div>;
 }
 
 function DeliveryNotesPage({entries,itemTypes=[],onCreateItemType,onDeleteItemType,loading,onSave,onDelete,onBulkSave,readOnly=false}){

@@ -10,7 +10,7 @@ A React/Vite service-record system with Firebase Authentication, MongoDB persist
 - Firebase verifies login credentials, while the API exchanges the Firebase token for a signed JWT session stored in an HttpOnly cookie. API and Socket.IO requests verify this JWT, and sign-out clears the server session.
 - Each account has a display name entered during registration and login; this username is recorded on created and updated records.
 - The Express API verifies Firebase ID tokens with Firebase Admin before allowing record access.
-- MongoDB stores service records, petty cash entries, home appliance records, and client invoices through Mongoose.
+- MongoDB stores service records, petty cash entries, home appliance records, store repair items, and client invoices through Mongoose.
 - Google Sheets receives an automatic backup of created and updated MongoDB records. A MongoDB outbox retries failed sheet writes.
 - Socket.IO notifies signed-in clients to refresh after a record is created, changed, or deleted.
 - Every authenticated account currently has access to all service records. Restrict account creation and add authorization roles before storing real customer data.
@@ -28,7 +28,7 @@ Requirements: Node.js 20 or later, a MongoDB instance (local or Atlas), and a Fi
 7. Install dependencies with `npm install`.
 8. Set `JWT_SECRET` to a long random secret in `server/.env`. Optionally set `JWT_EXPIRES_IN` (default `12h`). Never use the development fallback secret in production.
 
-The spreadsheet has separate tabs for Job Cards, Gate Passes, Petty Cash Entries, Petty Cash Fund Loads, Home Appliances, Calls, Delivery Notes, and Invoices. MongoDB IDs are stored in a hidden first column for upserts; edit histories, created/updated timestamps, and usernames remain in MongoDB and are not exported to Sheets. Existing records are queued for a one-time backfill the first time the server starts with Sheets configured. New records and edits are upserted by MongoDB ID, and failed copies are retried from the MongoDB backup queue. Records deleted from MongoDB are intentionally retained in Sheets as backups. Keep service-account keys private and never commit them.
+The spreadsheet has separate tabs for Job Cards, Gate Passes, Petty Cash Entries, Petty Cash Fund Loads, Home Appliances, Calls, Delivery Notes, Store Repairs, and Invoices. MongoDB IDs are stored in a hidden first column for upserts; edit histories, created/updated timestamps, and usernames remain in MongoDB and are not exported to Sheets. Existing records are queued for a one-time backfill the first time the server starts with Sheets configured. New records and edits are upserted by MongoDB ID, and failed copies are retried from the MongoDB backup queue. Records deleted from MongoDB are intentionally retained in Sheets as backups. Keep service-account keys private and never commit them.
 
 Firestore is not used; no Firestore database or rules are needed.
 
@@ -92,6 +92,8 @@ The Calls register stores `callerName`, `recordedDate` (YYYY-MM-DD), `recordedTi
 Invoice records are stored in MongoDB and backed up to the Invoices spreadsheet tab. Invoice numbers are generated automatically. Each invoice requires an invoice date, client name and contact, billing address, payment terms, and at least one item with a description, quantity, and unit price. Currency is KES; the entered VAT rate is applied to the calculated subtotal. Client email, due date, bank, PayBill number, and account number are optional. Payment details appear on the invoice preview, printout, and downloaded PDF. Every invoice has a payment confirmation status of `Pending Payment` or `Already Paid`, which can be changed directly in the invoice list and is included in previews, PDFs, and spreadsheet backups. The Finance overview sums invoice totals by invoice date.
 
 The Delivery notes register stores `location`, `deliveryDate` (YYYY-MM-DD), `item`, `model`, and `serial` in the `receivenotes` collection. Use the Delivery notes sidebar page to add, edit, search, sort, or delete delivery records.
+
+The Store repairs sidebar page first asks users to select MainStore or Spare store. Each store has a separate searchable register for items waiting for repair. Users can add, edit, or delete items with a job-card number or customer name, contact, model, serial, free-text status, issue, and packaging. Choosing a different box requires a box type name. Items are stored in MongoDB and backed up to the Store Repairs spreadsheet tab.
 
 The All records page groups service records, petty cash entries, home appliance records, delivery notes, and pending/archive calls under read-only category tabs with search and sorting. Use the Finance sidebar overview and its quick-access buttons for petty-cash and invoice workflows, and the Home appliances, Delivery notes, and Pending calls sidebar pages to manage those entries. Editing an existing service record, petty cash entry, appliance, delivery note, or call opens an overlay form.
 
