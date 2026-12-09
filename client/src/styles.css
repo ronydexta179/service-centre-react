@@ -398,3 +398,16 @@
 @media(max-width:560px){.dashboard-overview{padding:17px}.dashboard-overview-head{gap:12px;flex-wrap:wrap}.dashboard-overview-total{margin-left:auto}.dashboard-overview-head .text-action{margin-left:auto}.dashboard-overview-counts{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}}
 .all-records-table-scroll{max-height:500px;overflow:auto;overscroll-behavior:contain}
 .all-records-table-scroll thead th{position:sticky;top:0;z-index:2}
+
+.sidebar nav .nav-item{transition:background-color .18s ease,color .18s ease,box-shadow .18s ease,transform .18s ease}
+.sidebar nav .nav-item svg{transition:transform .18s ease}
+.sidebar nav .nav-item:hover{transform:translateX(4px)}
+.sidebar nav .nav-item:hover svg{transform:scale(1.08)}
+.sidebar nav .nav-item:active{transform:translateX(2px) scale(.98)}
+.sidebar nav .nav-item.active{animation:sidebar-action-select .22s ease-out}
+.sidebar nav .nav-item:focus-visible{outline:2px solid #72c9bf;outline-offset:2px}
+@keyframes sidebar-action-select{from{opacity:.72;transform:translateX(-5px)}to{opacity:1;transform:translateX(0)}}
+@media(prefers-reduced-motion:reduce){
+ .sidebar nav .nav-item,.sidebar nav .nav-item svg{transition:none}
+ .sidebar nav .nav-item.active{animation:none}
+}
