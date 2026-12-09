@@ -7,7 +7,7 @@ import { apiRequest, clearSession, connectRealtime, createSession } from './api'
 import { BULK_RECORD_CONFIGS } from './bulkRecordConfig';
 import { formatDate } from './dateUtils';
 import { reportBreakdown, reportCsvRows, reportDateInRange, wardMovementShares } from './reportUtils';
-import { isTvItem, scanLabel } from './labelOcr';
+import { decodeSerial, isTvItem, readModelFromFrame, scanLabel } from './labelOcr';
 import './styles.css';
 
 const reloadOnceForNewVersion = () => {
@@ -879,27 +879,86 @@ function ItemTypeField({itemTypes,value,onChange,onCreateItemType,onDeleteItemTy
   </Overlay>}
  </div>;
 }
+function LiveBarcodeScanner({onResult,onClose}){
+ const videoRef=useRef(null);
+ const [status,setStatus]=useState('Starting camera…');
+ const [error,setError]=useState('');
+ useEffect(()=>{
+  let cancelled=false;
+  let stream=null;
+  let timer=null;
+  const canvas=document.createElement('canvas');
+  const loop=async()=>{
+   const video=videoRef.current;
+   if(cancelled||!video)return;
+   if(video.videoWidth){
+    const scale=Math.min(1,1920/Math.max(video.videoWidth,video.videoHeight));
+    canvas.width=Math.round(video.videoWidth*scale);
+    canvas.height=Math.round(video.videoHeight*scale);
+    const context=canvas.getContext('2d',{willReadFrequently:true});
+    context.drawImage(video,0,0,canvas.width,canvas.height);
+    try{
+     const serial=await decodeSerial(context.getImageData(0,0,canvas.width,canvas.height));
+     if(serial&&!cancelled){
+      setStatus('Barcode read. Reading the model number…');
+      video.pause();
+      let model='';
+      try{model=await readModelFromFrame(canvas,serial);}catch(modelError){console.error(modelError);}
+      if(!cancelled){onResult({serial,model});onClose();}
+      return;
+     }
+    }catch(decodeError){console.error(decodeError);if(!cancelled)setError('Could not start the barcode reader. Use “Upload photo” instead.');return;}
+   }
+   timer=setTimeout(loop,250);
+  };
+  (async()=>{
+   try{
+    if(!navigator.mediaDevices?.getUserMedia)throw new Error('Camera access needs a secure (https) connection.');
+    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false});
+    if(cancelled){stream.getTracks().forEach(track=>track.stop());return;}
+    const video=videoRef.current;
+    video.srcObject=stream;
+    await video.play();
+    setStatus('Point the camera at the barcode on the sticker.');
+    loop();
+   }catch(cameraError){if(!cancelled)setError(cameraError.name==='NotAllowedError'?'Camera permission was denied. Allow camera access, or use “Upload photo”.':cameraError.message||'Could not open the camera.');}
+  })();
+  return()=>{cancelled=true;clearTimeout(timer);stream?.getTracks().forEach(track=>track.stop());};
+ },[]);
+ return <Overlay title="Scan TV barcode" className="barcode-scan-dialog" onClose={onClose}>
+  <div className="barcode-scan-view"><video ref={videoRef} playsInline muted/><div className="barcode-scan-guide"/></div>
+  {error?<p className="error" role="alert">{error}</p>:<p className="muted tiny" role="status">{status}</p>}
+  <div className="delete-confirmation-actions"><button type="button" className="secondary" onClick={onClose}>Cancel</button></div>
+ </Overlay>;
+}
 function LabelScanButton({onResult}){
  const [busy,setBusy]=useState(false);
  const [progress,setProgress]=useState(0);
  const [message,setMessage]=useState('');
+ const [live,setLive]=useState(false);
  const inputRef=useRef(null);
+ const apply=({model,serial})=>{
+  if(!model&&!serial){setMessage('No model or serial number found. Try again closer to the label, or type them in.');return;}
+  onResult({model,serial});
+  setMessage(`Filled in${model?` model ${model}`:''}${model&&serial?' and':''}${serial?` serial ${serial}`:''}. Please check they are correct.`);
+ };
  const scan=async event=>{
   const file=event.target.files?.[0];
   event.target.value='';
   if(!file)return;
   setBusy(true);setProgress(0);setMessage('');
-  try{
-   const {model,serial}=await scanLabel(file,setProgress);
-   if(!model&&!serial)setMessage('No model or serial number found. Retake the photo closer to the label, or type them in.');
-   else{onResult({model,serial});setMessage(`Filled in${model?` model ${model}`:''}${model&&serial?' and':''}${serial?` serial ${serial}`:''}. Please check they are correct.`);}
-  }catch(error){setMessage(`Could not read the label: ${error.message||'unknown error'}`);}
+  try{apply(await scanLabel(file,setProgress));}
+  catch(error){setMessage(`Could not read the label: ${error.message||'unknown error'}`);}
   finally{setBusy(false);}
  };
  return <div className="field wide label-scan">
   <input ref={inputRef} type="file" accept="image/*" capture="environment" hidden onChange={scan}/>
-  <button type="button" className="secondary" disabled={busy} onClick={()=>inputRef.current?.click()}><Camera size={16}/> {busy?`Reading label… ${progress}%`:'Scan TV label (OCR)'}</button>
+  <div className="label-scan-actions">
+   <button type="button" className="secondary" disabled={busy} onClick={()=>{setMessage('');setLive(true);}}><Camera size={16}/> Scan barcode</button>
+   <button type="button" className="secondary" disabled={busy} onClick={()=>inputRef.current?.click()}>{busy?`Reading photo… ${progress}%`:'Upload photo'}</button>
+  </div>
   {message&&<p className="muted tiny" role="status">{message}</p>}
+  {live&&<LiveBarcodeScanner onResult={apply} onClose={()=>setLive(false)}/>}
  </div>;
 }
 function Field({label,wide,children}){return <label className={`field ${wide?'wide':''}`}><span>{label}</span>{children}</label>}
