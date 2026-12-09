@@ -54,6 +54,9 @@ function validateRecord(data, config, rowNumber) {
   } else if (!data.date) errors.push('Date received is required unless Date N/A is true');
   if (data.status === 'Replaced with new' && !String(data.replacementModel || '').trim()) errors.push('Replacement model is required for Replaced with new');
  }
+ if (config === BULK_RECORD_CONFIGS.storeRepair && data.packaging === 'Different box' && !String(data.boxType || '').trim()) {
+  errors.push('Box type is required for Different box');
+ }
  if (errors.length) throw new Error(`Row ${rowNumber}: ${errors.join('; ')}.`);
 }
 
@@ -256,6 +259,7 @@ export function BulkRecordTools({ config, records, onSave }) {
     if (config === BULK_RECORD_CONFIGS.jobCard && data.dateReceivedNA && data.date) throw new Error('Date must be blank when Date N/A is true.');
     if (config === BULK_RECORD_CONFIGS.jobCard && !data.dateReceivedNA && !data.date) throw new Error('Date received is required unless Date N/A is true.');
     if (config === BULK_RECORD_CONFIGS.jobCard && data.status === 'Replaced with new' && !data.replacementModel) throw new Error('Replacement model is required for Replaced with new.');
+    if (config === BULK_RECORD_CONFIGS.storeRepair && data.packaging === 'Different box' && !String(data.boxType || '').trim()) throw new Error('Box type is required for Different box.');
     await onSave(data, record.id);
     saved += 1;
    } catch (error) {

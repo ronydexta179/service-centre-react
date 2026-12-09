@@ -39,8 +39,8 @@ const sheetDefinitions = {
   },
   storeRepair: {
     title: 'Store Repairs',
-    columns: ['Mongo ID', 'Store', 'Job Card or Customer', 'Contact', 'Model', 'Serial', 'Status', 'Issue', 'Packaging', 'Box Type'],
-    values: (id, record) => [id, record.store, record.jobCardOrCustomer, record.contact, record.model, record.serial, record.status, record.issue, record.packaging, record.boxType],
+    columns: ['Mongo ID', 'Store', 'Job Card or Customer', 'Contact', 'Category', 'Model', 'Serial', 'Status', 'Issue', 'Packaging', 'Box Type'],
+    values: (id, record) => [id, record.store, record.jobCardOrCustomer, record.contact, record.category, record.model, record.serial, record.status, record.issue, record.packaging, record.boxType],
   },
   invoice: {
     title: 'Invoices',

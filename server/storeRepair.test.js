@@ -6,6 +6,7 @@ const item = {
   store: 'MainStore',
   jobCardOrCustomer: 'Customer name',
   contact: '0712345678',
+  category: 'Appliance',
   model: 'Model A',
   serial: '123',
   status: 'Awaiting inspection',
@@ -40,4 +41,15 @@ test('switching to original packaging clears the old box type', async () => {
 test('only the two supported stores and packaging options are accepted', async () => {
   const record = new StoreRepair({ ...item, store: 'Other', packaging: 'Bag' });
   await assert.rejects(record.validate(), error => Boolean(error.errors.store && error.errors.packaging));
+});
+
+test('store repairs accept supported item categories', async () => {
+  const record = new StoreRepair(item);
+  await record.validate();
+  assert.equal(record.category, 'Appliance');
+});
+
+test('unsupported item categories are rejected', async () => {
+  const record = new StoreRepair({ ...item, category: 'Furniture' });
+  await assert.rejects(record.validate(), /category/);
 });

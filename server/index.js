@@ -665,7 +665,7 @@ registerCrudRoutes('/api/calls', CallRecord, ['callerName', 'recordedDate', 'rec
 registerCrudRoutes('/api/receive-notes', ReceiveNote, ['location', 'deliveryDate', 'item', 'model', 'serial'], 'receive-notes:changed', 'Delivery note', {
   backupEntityType: 'receiveNote',
 });
-registerCrudRoutes('/api/store-repairs', StoreRepair, ['store', 'jobCardOrCustomer', 'contact', 'model', 'serial', 'status', 'issue', 'packaging', 'boxType'], 'store-repairs:changed', 'Store repair item', {
+registerCrudRoutes('/api/store-repairs', StoreRepair, ['store', 'jobCardOrCustomer', 'contact', 'category', 'model', 'serial', 'status', 'issue', 'packaging', 'boxType'], 'store-repairs:changed', 'Store repair item', {
   updateResource: async (id, changes) => {
     const item = await StoreRepair.findById(id);
     if (!item) return null;
