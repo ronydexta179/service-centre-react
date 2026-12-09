@@ -18,6 +18,11 @@ test('reads an unlabelled batch sticker', () => {
   assert.equal(parseLabelText(noisy).serial, '3TE65F2620380174AJS0122');
 });
 
+test('does not mistake description text for a serial', () => {
+  const text = '65A6QKEN\n164 cm LED Backlight TV\nCARTON SIZE 1649(L)x142(D)x1000(H)(mm)\n6942351 424927';
+  assert.deepEqual(parseLabelText(text), { model: '65A6QKEN', serial: '' });
+});
+
 test('detects TV item names only', () => {
   assert.equal(isTvItem(' tv '), true);
   assert.equal(isTvItem('Television'), true);

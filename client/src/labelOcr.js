@@ -13,8 +13,9 @@ function findUnlabelledSerial(lines) {
   for (const line of lines) {
     const tokens = line.toUpperCase().replace(/[^A-Z0-9 ]/g, ' ').split(/\s+/).filter(Boolean);
     for (let start = 0; start < tokens.length; start += 1) {
-      const candidate = tokens.slice(start).join('');
-      if (/^[A-Z0-9]{16,28}$/.test(candidate) && hasDigit(candidate) && hasLetter(candidate) && hasDigit(tokens[start])) {
+      const parts = tokens.slice(start);
+      const candidate = parts.join('');
+      if (parts.length <= 3 && parts.every(part => part.length >= 4 && hasDigit(part)) && /^[A-Z0-9]{16,28}$/.test(candidate) && hasLetter(candidate)) {
         if (candidate.length > best.length) best = candidate;
         break;
       }
