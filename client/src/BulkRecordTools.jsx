@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Download, FileSpreadsheet, Pencil, Upload, X } from 'lucide-react';
 import { BULK_RECORD_CONFIGS } from './bulkRecordConfig';
+import { parseBulkImportDate } from './dateUtils';
 
 const normalizeHeader = value => String(value ?? '').replace(/[^a-z0-9]/gi, '').toLowerCase();
 const isEmptyRow = row => !row.some(value => String(value ?? '').trim() !== '');
@@ -45,7 +46,7 @@ function validateRecord(data, config, rowNumber) {
  for (const field of config.fields) {
   const dateCanBeNA = config === BULK_RECORD_CONFIGS.jobCard && field.key === 'date' && data.dateReceivedNA;
   if (field.required && !dateCanBeNA && !String(data[field.key] ?? '').trim()) errors.push(`${field.label.replace(' *', '')} is required`);
-  if (field.type === 'date' && data[field.key] && !validDate(String(data[field.key]))) errors.push(`${field.label.replace(' *', '')} must use YYYY-MM-DD`);
+  if (field.type === 'date' && data[field.key] && !validDate(String(data[field.key]))) errors.push(`${field.label.replace(' *', '')} must use DD-MM-YYYY`);
   if (field.type === 'select' && data[field.key] && !field.options.includes(data[field.key])) errors.push(`${field.label.replace(' *', '')} is not valid`);
  }
  if (config === BULK_RECORD_CONFIGS.jobCard) {
@@ -66,7 +67,7 @@ function duplicateKey(data, config) {
 }
 
 function parseRows(sheet, config, XLSX) {
- const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '', raw: false, blankrows: true, dateNF: 'yyyy-mm-dd' });
+ const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '', raw: false, blankrows: true, dateNF: 'dd-mm-yyyy' });
  const headers = rows[0] || [];
  if (!headers.length || headers.every(value => !String(value ?? '').trim())) throw new Error('The first row must contain column headers.');
  const headerIndexes = new Map(headers.map((header, index) => [normalizeHeader(header), index]));
@@ -80,13 +81,28 @@ function parseRows(sheet, config, XLSX) {
   const rowNumber = index + 2;
   if (isEmptyRow(row)) return null;
   const data = { ...config.defaults };
+  const errors = [];
   for (const { field, index: column } of fieldIndexes) {
    if (column == null) continue;
    const value = row[column];
-   data[field.key] = field.type === 'checkbox' ? parseBoolean(value, rowNumber) : cellText(value, field);
+   if (field.type === 'checkbox') {
+    data[field.key] = parseBoolean(value, rowNumber);
+   } else if (field.type === 'date' && value != null && String(value).trim()) {
+    const text = cellText(value, field);
+    const cell = sheet[XLSX.utils.encode_cell({ r: index + 1, c: column })];
+    try {
+     data[field.key] = cell?.t === 'd' || value instanceof Date || typeof value === 'number'
+      ? cellText(cell?.v ?? value, field)
+      : parseBulkImportDate(text);
+    } catch (error) {
+     errors.push(error.message);
+    }
+   } else {
+    data[field.key] = cellText(value, field);
+   }
   }
   if (config === BULK_RECORD_CONFIGS.jobCard && data.dateReceivedNA) data.date = '';
-  return { rowNumber, data };
+  return { rowNumber, data, errors };
  }).filter(Boolean);
 }
 
@@ -187,6 +203,7 @@ export function BulkRecordTools({ config, records, onSave }) {
    const skipped = [];
    for (const row of rows) {
     try {
+     if (row.errors.length) throw new Error(`Row ${row.rowNumber}: ${row.errors.join('; ')}`);
      validateRecord(row.data, config, row.rowNumber);
      const key = duplicateKey(row.data, config);
      if (key && knownKeys.has(key)) throw new Error(`Row ${row.rowNumber}: Duplicate ${config.duplicateKey || 'record'}; no record was created.`);
@@ -295,7 +312,7 @@ export function BulkRecordTools({ config, records, onSave }) {
      <button type="button" role="tab" aria-selected={mode === 'edit'} className={mode === 'edit' ? 'selected' : ''} onClick={() => openDialog('edit')}><Pencil size={15}/> Edit records</button>
     </div>
     {mode === 'import' ? <div className="bulk-import-content">
-     <p className="muted">Import CSV or Excel (.xlsx). Use the template headers and YYYY-MM-DD dates. Valid rows are saved; invalid rows and duplicates are skipped.</p>
+     <p className="muted">Import CSV or Excel (.xlsx). Use the template headers and DD-MM-YYYY dates. Valid rows are saved; invalid rows and duplicates are skipped.</p>
      <div className="bulk-template-actions"><button type="button" className="secondary" onClick={() => downloadCsvTemplate(config)}><Download size={15}/> CSV template</button><button type="button" className="secondary" onClick={downloadExcel}><Download size={15}/> Excel template</button></div>
      <label className="bulk-upload-button primary"><Upload size={16}/>{busy ? 'Importing…' : 'Choose CSV or Excel file'}<input type="file" accept=".csv,.xlsx" disabled={busy} onChange={importFile}/></label>
     </div> : <div className="bulk-edit-content">
