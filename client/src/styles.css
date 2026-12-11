@@ -22,6 +22,13 @@
 .bulk-import-content{display:grid;gap:16px;padding:4px 0}
 .bulk-import-content>.muted{margin:0}
 .bulk-template-actions,.bulk-edit-actions{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.bulk-create-entry{display:grid;gap:12px;padding-top:16px;border-top:1px solid #e8edf1}
+.bulk-create-entry h3{margin:0 0 5px;color:#26394c;font-size:14px}
+.bulk-create-entry p{margin:0}
+.bulk-create-entry .bulk-grid-scroll{max-height:min(42vh,420px)}
+.bulk-create-table th:last-child,.bulk-create-table td:last-child{width:60px;text-align:center}
+.bulk-create-entry .bulk-edit-actions{justify-content:flex-start}
+.bulk-create-entry .bulk-edit-actions .primary{margin-left:auto}
 .bulk-upload-button{position:relative;overflow:hidden;width:max-content;cursor:pointer}
 .bulk-upload-button input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
 .bulk-edit-content{display:flex;flex-direction:column;gap:12px;min-height:0}
@@ -353,6 +360,9 @@
 .bulk-import-content{gap:20px;padding:4px 2px 6px}
 .bulk-import-content>.muted,.bulk-edit-content>.muted{max-width:760px;line-height:1.7}
 .bulk-template-actions,.bulk-edit-actions{gap:12px}
+.bulk-create-entry{gap:14px;padding-top:20px}
+.bulk-create-entry .bulk-grid-scroll{max-height:min(42vh,420px)}
+.bulk-create-table th:last-child,.bulk-create-table td:last-child{width:64px}
 .bulk-template-actions .secondary{min-height:42px;padding:10px 15px}
 .bulk-upload-button{min-height:44px;padding:13px 18px}
 .bulk-edit-content{gap:16px}

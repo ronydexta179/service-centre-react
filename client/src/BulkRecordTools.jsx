@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Download, FileSpreadsheet, Pencil, Upload, X } from 'lucide-react';
+import { Download, FileSpreadsheet, Pencil, Plus, Trash2, Upload, X } from 'lucide-react';
 import { BULK_RECORD_CONFIGS } from './bulkRecordConfig';
 import { parseBulkImportDate } from './dateUtils';
 
@@ -66,6 +66,16 @@ function duplicateKey(data, config) {
  return config.fields.map(field => String(data[field.key] ?? '').trim().toLowerCase()).join('\u001f');
 }
 
+function emptyRecord(config) {
+ return {
+  ...config.defaults,
+  ...Object.fromEntries(config.fields.map(field => [
+   field.key,
+   config.defaults[field.key] ?? (field.type === 'checkbox' ? false : ''),
+  ])),
+ };
+}
+
 function parseRows(sheet, config, XLSX) {
  const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '', raw: false, blankrows: true, dateNF: 'dd-mm-yyyy' });
  const headers = rows[0] || [];
@@ -125,23 +135,25 @@ function downloadExcelTemplate(config, XLSX) {
  XLSX.writeFile(workbook, `${config.label.toLowerCase().replace(/\s+/g, '-')}-template.xlsx`);
 }
 
-function BulkFieldInput({ field, value, onChange, allowNoChange = false }) {
+function BulkFieldInput({ field, value, onChange, allowNoChange = false, ariaLabel = field.label }) {
  if (field.type === 'checkbox') {
-  return <input type="checkbox" aria-label={field.label} checked={Boolean(value)} onChange={event => onChange(event.target.checked)} />;
+  return <input type="checkbox" aria-label={ariaLabel} checked={Boolean(value)} onChange={event => onChange(event.target.checked)} />;
  }
  if (field.type === 'select') {
-  return <select aria-label={field.label} value={value ?? (allowNoChange ? '__no_change__' : '')} onChange={event => onChange(event.target.value)}>
+  return <select aria-label={ariaLabel} value={value ?? (allowNoChange ? '__no_change__' : '')} onChange={event => onChange(event.target.value)}>
    {allowNoChange&&<option value="__no_change__">Choose a value…</option>}
    {field.options.map(option => <option key={option || 'empty'} value={option}>{option || '—'}</option>)}
   </select>;
  }
- return <input aria-label={field.label} type={field.type || 'text'} value={value ?? ''} onChange={event => onChange(event.target.value)} />;
+ return <input aria-label={ariaLabel} type={field.type || 'text'} value={value ?? ''} onChange={event => onChange(event.target.value)} />;
 }
 
 export function BulkRecordTools({ config, records, onSave }) {
  const [open, setOpen] = useState(false);
  const [mode, setMode] = useState('import');
  const [busy, setBusy] = useState(false);
+ const createRowId = useRef(0);
+ const [createRows, setCreateRows] = useState(() => [{ id: 0, data: emptyRecord(config) }]);
  const [selected, setSelected] = useState(() => new Set());
  const [drafts, setDrafts] = useState({});
  const [sharedFieldKey, setSharedFieldKey] = useState(config.fields[0]?.key || '');
@@ -150,6 +162,8 @@ export function BulkRecordTools({ config, records, onSave }) {
  const busyRef = useRef(false);
  busyRef.current = busy;
  const selectedField = config.fields.find(field => field.key === sharedFieldKey);
+
+ const newCreateRow = () => ({ id: ++createRowId.current, data: emptyRecord(config) });
 
  useEffect(() => {
   if (!open) return undefined;
@@ -171,6 +185,7 @@ export function BulkRecordTools({ config, records, onSave }) {
   setSelected(new Set());
   setSharedFieldKey(config.fields[0]?.key || '');
   setSharedValue('');
+  if (nextMode === 'import') setCreateRows([newCreateRow()]);
   if (nextMode === 'edit') {
    setDrafts(Object.fromEntries(records.map(record => [record.id, Object.fromEntries(config.fields.map(field => [
     field.key,
@@ -178,6 +193,63 @@ export function BulkRecordTools({ config, records, onSave }) {
    ]))])));
   }
   setOpen(true);
+ };
+
+ const updateCreateRow = (id, fieldKey, value) => {
+  setCreateRows(current => current.map(row => row.id === id ? {
+   ...row,
+   data: {
+    ...row.data,
+    [fieldKey]: value,
+    ...(config === BULK_RECORD_CONFIGS.jobCard && fieldKey === 'dateReceivedNA' && value ? { date: '' } : {}),
+   },
+  } : row));
+  setReport(null);
+ };
+
+ const saveCreateRows = async () => {
+  if (!createRows.length) return;
+  setBusy(true);
+  setReport(null);
+  const knownKeys = new Set(records.map(record => duplicateKey(record, config)).filter(Boolean));
+  const validRows = [];
+  const skipped = [];
+  const failedIds = new Set();
+  for (const [index, row] of createRows.entries()) {
+   const data = { ...config.defaults, ...row.data };
+   if (config === BULK_RECORD_CONFIGS.jobCard && data.dateReceivedNA) data.date = '';
+   try {
+    validateRecord(data, config, index + 1);
+    const key = duplicateKey(data, config);
+    if (key && knownKeys.has(key)) throw new Error(`Row ${index + 1}: Duplicate ${config.duplicateKey || 'record'}; no record was created.`);
+    if (key) knownKeys.add(key);
+    validRows.push({ ...row, data });
+   } catch (error) {
+    failedIds.add(row.id);
+    skipped.push({ row: index + 1, message: error.message.replace(/^Row \d+:\s*/, '') });
+   }
+  }
+
+  let created = 0;
+  for (const row of validRows) {
+   try {
+    await onSave({ ...config.defaults, ...row.data }, null);
+    created += 1;
+   } catch (error) {
+    failedIds.add(row.id);
+    skipped.push({ row: createRows.findIndex(item => item.id === row.id) + 1, message: error.message });
+   }
+  }
+  const remainingRows = createRows.filter(row => failedIds.has(row.id));
+  setCreateRows(remainingRows.length ? remainingRows : [newCreateRow()]);
+  setReport({ created, skipped });
+  setBusy(false);
+ };
+
+ const addCreateRow = () => {
+  const row = newCreateRow();
+  setCreateRows(current => [...current, row]);
+  setReport(null);
  };
 
  const closeDialog = () => {
@@ -315,6 +387,23 @@ export function BulkRecordTools({ config, records, onSave }) {
      <p className="muted">Import CSV or Excel (.xlsx). Use the template headers and DD-MM-YYYY dates. Valid rows are saved; invalid rows and duplicates are skipped.</p>
      <div className="bulk-template-actions"><button type="button" className="secondary" onClick={() => downloadCsvTemplate(config)}><Download size={15}/> CSV template</button><button type="button" className="secondary" onClick={downloadExcel}><Download size={15}/> Excel template</button></div>
      <label className="bulk-upload-button primary"><Upload size={16}/>{busy ? 'Importing…' : 'Choose CSV or Excel file'}<input type="file" accept=".csv,.xlsx" disabled={busy} onChange={importFile}/></label>
+     <div className="bulk-create-entry">
+      <div><h3>Create records in a table</h3><p className="muted">Enter each record on its own row. Rows with errors stay here so you can correct them.</p></div>
+      {createRows.length===0 ? <div className="empty">No rows. Add a row to start creating records.</div> : <div className="bulk-grid-scroll">
+       <table className="bulk-edit-table bulk-create-table">
+        <thead><tr>{config.fields.map(field => <th key={field.key}>{field.label}</th>)}<th>Actions</th></tr></thead>
+        <tbody>{createRows.map((row,index)=><tr key={row.id}>
+         {config.fields.map(field=><td key={field.key}><BulkFieldInput field={field} value={row.data[field.key]} ariaLabel={`${field.label}, row ${index + 1}`} onChange={value=>updateCreateRow(row.id,field.key,value)}/></td>)}
+         <td><button type="button" className="icon-btn danger" aria-label={`Remove row ${index + 1}`} disabled={busy} onClick={()=>{setCreateRows(current=>current.filter(item=>item.id!==row.id));setReport(null);}}><Trash2 size={16}/></button></td>
+        </tr>)}</tbody>
+       </table>
+      </div>}
+      <div className="bulk-edit-actions">
+       <button type="button" className="secondary" disabled={busy} onClick={addCreateRow}><Plus size={15}/> Add row</button>
+       <span className="muted tiny">{createRows.length} row{createRows.length===1?'':'s'} ready</span>
+       <button type="button" className="primary" disabled={busy||createRows.length===0} onClick={saveCreateRows}>{busy?'Creating…':`Create ${createRows.length} record${createRows.length===1?'':'s'}`}</button>
+      </div>
+     </div>
     </div> : <div className="bulk-edit-content">
      <p className="muted">Edit cells individually, or select records and apply one shared field value. Leave shared text blank to skip it; clear values directly in the grid.</p>
      <div className="bulk-shared-edit">
