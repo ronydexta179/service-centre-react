@@ -15,6 +15,13 @@ const colors = {
 const pdfText = (value) => String(value ?? '').replace(/\u00a0/g, ' ').replace(/[^\x20-\xff]/g, '?');
 const dateText = (value) => formatDate(value, '-');
 const moneyText = (value) => `KES ${Number(value || 0).toLocaleString('en-KE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const acDateText = (value) => {
+  if (!value) return '';
+  const date = new Date(`${value}T00:00:00`);
+  if (Number.isNaN(date.getTime())) return String(value);
+  const months = ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
+  return `${String(date.getDate()).padStart(2, '0')}/${months[date.getMonth()]}/${date.getFullYear()}`;
+};
 
 function wrapText(value, font, size, maxWidth) {
   const words = pdfText(value).split(/\s+/).filter(Boolean);
@@ -88,6 +95,108 @@ export async function createInvoicePdf(invoice) {
       top += 16;
     }
   };
+  if (invoice.department === 'AC') {
+    addPage();
+    let logo = null;
+    try {
+      const logoResponse = await fetch('/logo.jpeg');
+      if (logoResponse.ok) logo = await document.embedJpg(await logoResponse.arrayBuffer());
+    } catch (error) {
+      console.warn('Could not load the AC invoice logo:', error);
+    }
+
+    const headerHeight = 106;
+    rectangle(margin, top, contentWidth, headerHeight, colors.white);
+    page.drawRectangle({ x: margin, y: pageSize[1] - top - headerHeight, width: contentWidth, height: headerHeight, borderColor: colors.ink, borderWidth: 0.8 });
+    if (logo) {
+      const logoWidth = 198;
+      const logoHeight = logoWidth * (logo.height / logo.width);
+      page.drawImage(logo, { x: margin + 8, y: pageSize[1] - top - 58, width: logoWidth, height: Math.min(logoHeight, 70) });
+    } else {
+      text('Hisense', margin + 10, top + 22, bold, 18, colors.teal);
+    }
+    text('GOOGA ELECTRONICS LTD', margin + 220, top + 18, bold, 13);
+    text('ELECTRONICS LTD', margin + 220, top + 36, regular, 9);
+    text('GOOGA ELECTRONICS FUNZI RD,', margin + 286, top + 13, bold, 8);
+    text('Nairobi', margin + 286, top + 28, bold, 8);
+    text('P.O.BOX 16174-00610,', margin + 286, top + 43, bold, 8);
+    text('Servicemanager@googa.co.ke', margin + 286, top + 58, bold, 8);
+    verticalLine(margin + 210, top, top + headerHeight, colors.ink, 0.8);
+    verticalLine(margin + 278, top, top + headerHeight, colors.ink, 0.8);
+    text('CLIENT:', margin + 8, top + headerHeight - 28, bold, 10);
+    wrapped(invoice.clientName, margin + 62, top + headerHeight - 29, 220, bold, 10, 12);
+    rightText(`DATE: ${acDateText(invoice.invoiceDate)}`, pageSize[0] - margin - 8, top + headerHeight - 28, bold, 9);
+    top += headerHeight;
+
+    const tableHeaderHeight = 30;
+    const acColumns = [margin, margin + 40, margin + 138, margin + 340, margin + 406, margin + 470, pageSize[0] - margin];
+    rectangle(margin, top, contentWidth, tableHeaderHeight, colors.white);
+    text('SN', margin + 10, top + 9, bold, 9);
+    text('MODEL', margin + 55, top + 9, bold, 9);
+    text('DESCRIPTION', margin + 190, top + 9, bold, 9);
+    text('QTY', margin + 350, top + 9, bold, 9);
+    text('RATE', margin + 414, top + 9, bold, 9);
+    text('AMOUNT', margin + 475, top + 9, bold, 9);
+    acColumns.forEach(x => verticalLine(x, top, top + tableHeaderHeight, colors.ink, 0.8));
+    line(margin, pageSize[0] - margin, top, colors.ink, 0.8);
+    line(margin, pageSize[0] - margin, top + tableHeaderHeight, colors.ink, 0.8);
+    top += tableHeaderHeight;
+
+    for (const [index, item] of (invoice.lineItems || []).entries()) {
+      const descriptionLines = wrapText(item.description, regular, 8, 192);
+      const rowHeight = Math.max(30, descriptionLines.length * 11 + 12);
+      if (top + rowHeight > pageSize[1] - margin - 220) {
+        addPage(true);
+        top += 10;
+        acColumns.forEach(x => verticalLine(x, top, top + tableHeaderHeight, colors.ink, 0.8));
+        top += tableHeaderHeight;
+      }
+      descriptionLines.forEach((description, lineIndex) => text(description, margin + 145, top + 8 + lineIndex * 11, regular, 8));
+      text(String(index + 1), margin + 10, top + 8, regular, 8);
+      text(pdfText(item.model), margin + 48, top + 8, regular, 8);
+      rightText(String(item.quantity), margin + 398, top + 8, regular, 8);
+      rightText(moneyText(item.unitPrice).replace('KES ', ''), margin + 462, top + 8, regular, 8);
+      const amount = Math.round(Number(item.quantity) * Number(item.unitPrice) * 100) / 100;
+      rightText(moneyText(amount).replace('KES ', ''), pageSize[0] - margin - 8, top + 8, regular, 8);
+      acColumns.forEach(x => verticalLine(x, top, top + rowHeight, colors.ink, 0.8));
+      line(margin, pageSize[0] - margin, top + rowHeight, colors.ink, 0.8);
+      top += rowHeight;
+    }
+
+    const subtotalRowHeight = 42;
+    top += 8;
+    const labelX = margin + 342;
+    text('SUB TOTAL', labelX, top + 8, bold, 9);
+    rightText(moneyText(invoice.subtotal).replace('KES ', ''), pageSize[0] - margin - 8, top + 8, bold, 9);
+    line(margin, pageSize[0] - margin, top + subtotalRowHeight, colors.ink, 0.8);
+    verticalLine(labelX - 8, top, top + subtotalRowHeight, colors.ink, 0.8);
+    verticalLine(pageSize[0] - margin, top, top + subtotalRowHeight, colors.ink, 0.8);
+    top += subtotalRowHeight + 10;
+
+    text('NOTE: 1 FREE SERVICE AND MAINTENANCE AFTER 3 MONTHS', margin, top, bold, 9, rgb(0.9, 0.12, 0.12));
+    top += 18;
+    const footerLines = [
+      '1 warranty Of All Hisense product Giving by 2 years',
+      'WARRANTY: if installation done by other company or Technicians then GOOGA',
+      '2 Electronics does not offer any warranty',
+      '3 payment : cash in Advance',
+      '4 This Quotation is valid for 15 days',
+      '5 any extra charges , material will be provided by the customer',
+      '6 customer mast verified before delivery team left',
+    ];
+    footerLines.forEach((footerLine, index) => {
+      text(String(index + 1), margin, top, bold, 8);
+      text(footerLine, margin + 28, top, index === 1 ? bold : regular, 8, index === 1 ? rgb(0.9, 0.12, 0.12) : colors.ink);
+      top += 15;
+    });
+
+    document.getPages().forEach((currentPage, index, pages) => {
+      const label = `Page ${index + 1} of ${pages.length}`;
+      currentPage.drawText(label, { x: pageSize[0] - margin - regular.widthOfTextAtSize(label, 7), y: 22, font: regular, size: 7, color: colors.muted });
+    });
+    return document.save();
+  }
+
   const drawTableHeader = () => {
     const rowHeight = 25;
     const columnLines = [margin, margin + 230, 340, 438, pageSize[0] - margin];

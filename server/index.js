@@ -205,6 +205,7 @@ const receiveNoteSchema = new mongoose.Schema({
 const ReceiveNote = mongoose.model('ReceiveNote', receiveNoteSchema);
 
 const invoiceLineSchema = new mongoose.Schema({
+  model: { type: String, trim: true, maxlength: 120, default: '' },
   description: { type: String, required: true, trim: true, maxlength: 240 },
   quantity: { type: Number, required: true, min: 0.01 },
   unitPrice: { type: Number, required: true, min: 0 },

@@ -44,6 +44,13 @@ const today = () => new Date().toISOString().slice(0,10);
 const currentTime = () => { const date=new Date(); return `${String(date.getHours()).padStart(2,'0')}:${String(date.getMinutes()).padStart(2,'0')}`; };
 const timeFromCreatedAt = (value) => { const date=new Date(value); return value&&!Number.isNaN(date.getTime())?date.toTimeString().slice(0,5):''; };
 const fmt = (d) => formatDate(d);
+const fmtAcDate = (value) => {
+ if(!value)return '';
+ const date=new Date(`${value}T00:00:00`);
+ if(Number.isNaN(date.getTime()))return String(value);
+ const months=['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
+ return `${String(date.getDate()).padStart(2,'0')}/${months[date.getMonth()]}/${date.getFullYear()}`;
+};
 const fmtTimestamp = (value) => { const date=new Date(value); return value&&!Number.isNaN(date.getTime())?`${formatDate(date)} ${date.toTimeString().slice(0,5)}`:'—'; };
 const fmtKes = (value) => new Intl.NumberFormat('en-KE',{style:'currency',currency:'KES'}).format(Number(value||0));
 const isSameWeek = (date) => { if(!date) return false; const d=new Date(`${date}T00:00:00`), now=new Date(); const start=new Date(now); start.setHours(0,0,0,0); start.setDate(now.getDate()-((now.getDay()+6)%7)); const end=new Date(start); end.setDate(start.getDate()+7); return d>=start && d<end; };
@@ -531,7 +538,9 @@ function FinanceOverviewCard({title,value,note,icon:Icon,tone,period,onPeriodCha
 }
 
 function InvoicePage({invoices,loading,onSave,onUpdatePayment,department='General'}){
- const emptyForm=()=>({paymentStatus:'Pending Payment',invoiceDate:today(),dueDate:'',clientName:'',clientContact:'',clientEmail:'',billingAddress:'',paymentTerms:'Due on receipt',bankName:'',payBillNumber:'',accountNumber:'',taxRate:'0',lineItems:[{description:'',quantity:'1',unitPrice:''}]});
+ const emptyForm=()=>department==='AC'
+  ?({paymentStatus:'Pending Payment',invoiceDate:today(),dueDate:'',clientName:'',clientContact:'',clientEmail:'',billingAddress:'',paymentTerms:'payment : cash in Advance',bankName:'',payBillNumber:'',accountNumber:'',taxRate:'0',lineItems:[{model:'',description:'',quantity:'1',unitPrice:''}]})
+  :({paymentStatus:'Pending Payment',invoiceDate:today(),dueDate:'',clientName:'',clientContact:'',clientEmail:'',billingAddress:'',paymentTerms:'Due on receipt',bankName:'',payBillNumber:'',accountNumber:'',taxRate:'0',lineItems:[{model:'',description:'',quantity:'1',unitPrice:''}]});
  const [form,setForm]=useState(emptyForm);
  const [showForm,setShowForm]=useState(false);
  const [editingId,setEditingId]=useState(null);
@@ -550,7 +559,7 @@ function InvoicePage({invoices,loading,onSave,onUpdatePayment,department='Genera
  const visibleInvoices=departmentInvoices.filter(invoice=>!searchTerm||[invoice.invoiceNumber,invoice.paymentStatus,invoice.invoiceDate,invoice.clientName,invoice.clientContact,invoice.clientEmail,invoice.billingAddress,invoice.bankName,invoice.payBillNumber,invoice.accountNumber,invoice.total,fmtKes(invoice.total),invoice.createdBy].some(value=>String(value??'').toLowerCase().includes(searchTerm)));
  const change=(field,value)=>setForm(current=>({...current,[field]:value}));
  const updateLine=(index,field,value)=>setForm(current=>({...current,lineItems:current.lineItems.map((item,itemIndex)=>itemIndex===index?{...item,[field]:value}:item)}));
- const addLine=()=>setForm(current=>({...current,lineItems:[...current.lineItems,{description:'',quantity:'1',unitPrice:''}]}));
+ const addLine=()=>setForm(current=>({...current,lineItems:[...current.lineItems,{model:'',description:'',quantity:'1',unitPrice:''}]}));
  const removeLine=index=>setForm(current=>({...current,lineItems:current.lineItems.filter((_,itemIndex)=>itemIndex!==index)}));
  const closeForm=()=>{setShowForm(false);setEditingId(null);setForm(emptyForm());};
  const editInvoice=invoice=>{
@@ -568,7 +577,7 @@ function InvoicePage({invoices,loading,onSave,onUpdatePayment,department='Genera
    payBillNumber:invoice.payBillNumber||'',
    accountNumber:invoice.accountNumber||'',
    taxRate:String(invoice.taxRate||0),
-   lineItems:(invoice.lineItems||[]).length?invoice.lineItems.map(item=>({description:item.description||'',quantity:String(item.quantity||1),unitPrice:String(item.unitPrice||0)})):[{description:'',quantity:'1',unitPrice:''}],
+   lineItems:(invoice.lineItems||[]).length?invoice.lineItems.map(item=>({model:item.model||'',description:item.description||'',quantity:String(item.quantity||1),unitPrice:String(item.unitPrice||0)})):[{model:'',description:'',quantity:'1',unitPrice:''}],
   });
   setViewingInvoice(null);
   setShowForm(true);
@@ -611,16 +620,16 @@ function InvoicePage({invoices,loading,onSave,onUpdatePayment,department='Genera
     invoiceDate:form.invoiceDate,
     dueDate:form.dueDate,
     clientName:form.clientName.trim(),
-    clientContact:form.clientContact.trim(),
-    clientEmail:form.clientEmail.trim(),
-    billingAddress:form.billingAddress.trim(),
-    paymentTerms:form.paymentTerms.trim(),
+    clientContact:department==='AC'?(form.clientContact.trim()||'N/A'):form.clientContact.trim(),
+    clientEmail:department==='AC'?'':form.clientEmail.trim(),
+    billingAddress:department==='AC'?(form.billingAddress.trim()||'N/A'):form.billingAddress.trim(),
+    paymentTerms:department==='AC'?'payment : cash in Advance':form.paymentTerms.trim(),
     bankName:form.bankName.trim(),
     payBillNumber:form.payBillNumber.trim(),
     accountNumber:form.accountNumber.trim(),
     currency:'KES',
     taxRate:Number(form.taxRate),
-    lineItems:form.lineItems.map(item=>({description:item.description.trim(),quantity:Number(item.quantity),unitPrice:Number(item.unitPrice)})),
+    lineItems:form.lineItems.map(item=>({model:department==='AC'?item.model.trim():'',description:item.description.trim(),quantity:Number(item.quantity),unitPrice:Number(item.unitPrice)})),
    },editingId);
    if(saved){closeForm();setViewingInvoice(saved);}
   }finally{setBusy(false);}
@@ -647,25 +656,27 @@ function InvoicePage({invoices,loading,onSave,onUpdatePayment,department='Genera
   </Overlay>}
   {showForm&&<Overlay title={editingId?'Edit client invoice':'Create client invoice'} className="invoice-form-overlay" onClose={closeForm}>
    <form className="panel data-form invoice-form" onSubmit={submit}>
-    <div className="invoice-company-banner"><strong>Hisense</strong><span>Under Googa Electronics Limited</span><span>Funzi Road Industrial Area, Nairobi</span><span>+25470011311</span></div>
+    <div className="invoice-company-banner"><strong>{department==='AC'?'Hisense / GOOGA':'Hisense'}</strong><span>{department==='AC'?'The Official Distributor of Hisense in Kenya':'Under Googa Electronics Limited'}</span>{department!=='AC'&&<><span>Funzi Road Industrial Area, Nairobi</span><span>+25470011311</span></>}</div>
     <div className="data-form-grid">
      <Field label="Invoice date *"><input type="date" required value={form.invoiceDate} onChange={event=>change('invoiceDate',event.target.value)}/></Field>
-     <Field label="Due date"><input type="date" value={form.dueDate} onChange={event=>change('dueDate',event.target.value)}/></Field>
+     {department!=='AC'&&<Field label="Due date"><input type="date" value={form.dueDate} onChange={event=>change('dueDate',event.target.value)}/></Field>}
      <Field label="Payment confirmation"><select value={form.paymentStatus} onChange={event=>change('paymentStatus',event.target.value)}><option>Pending Payment</option><option>Already Paid</option></select></Field>
      <Field label="Client name *"><input required maxLength="120" value={form.clientName} onChange={event=>change('clientName',event.target.value)}/></Field>
-     <Field label="Client contact *"><input required maxLength="40" value={form.clientContact} onChange={event=>change('clientContact',event.target.value)} placeholder="+254…"/></Field>
+     {department!=='AC'&&<><Field label="Client contact *"><input required maxLength="40" value={form.clientContact} onChange={event=>change('clientContact',event.target.value)} placeholder="+254…"/></Field>
      <Field label="Client email"><input type="email" maxLength="160" value={form.clientEmail} onChange={event=>change('clientEmail',event.target.value)}/></Field>
      <Field label="Billing address *" wide><textarea required maxLength="300" rows="2" value={form.billingAddress} onChange={event=>change('billingAddress',event.target.value)}/></Field>
      <Field label="Payment terms *"><input required maxLength="200" value={form.paymentTerms} onChange={event=>change('paymentTerms',event.target.value)}/></Field>
+     </>}
      <Field label="VAT rate (%) *"><input type="number" required min="0" max="100" step="0.01" value={form.taxRate} onChange={event=>change('taxRate',event.target.value)}/></Field>
-     <div className="invoice-payment-fields field wide"><span>Payment details (optional)</span><div className="invoice-payment-grid">
+     {department!=='AC'&&<div className="invoice-payment-fields field wide"><span>Payment details (optional)</span><div className="invoice-payment-grid">
       <Field label="Bank"><input maxLength="100" value={form.bankName} onChange={event=>change('bankName',event.target.value)} placeholder="Bank name"/></Field>
       <Field label="PayBill"><input maxLength="40" value={form.payBillNumber} onChange={event=>change('payBillNumber',event.target.value)} placeholder="PayBill number"/></Field>
       <Field label="Account"><input maxLength="80" value={form.accountNumber} onChange={event=>change('accountNumber',event.target.value)} placeholder="Account number"/></Field>
-     </div></div>
+     </div></div>}
      <div className="invoice-line-items field wide">
       <span>Invoice items *</span>
-      <div className="invoice-line-list">{form.lineItems.map((item,index)=><div className="invoice-line-row" key={index}>
+      <div className="invoice-line-list">{form.lineItems.map((item,index)=><div className={`invoice-line-row ${department==='AC'?'ac-invoice-line-row':''}`} key={index}>
+       {department==='AC'&&<label>Model<input maxLength="120" value={item.model} onChange={event=>updateLine(index,'model',event.target.value)} placeholder="AC model"/></label>}
        <label className="invoice-description-field">Description<input required maxLength="240" value={item.description} onChange={event=>updateLine(index,'description',event.target.value)} placeholder="Item or service"/></label>
        <label>Quantity<input type="number" required min="0.01" step="0.01" value={item.quantity} onChange={event=>updateLine(index,'quantity',event.target.value)}/></label>
        <label>Unit price (KES)<input type="number" required min="0" step="0.01" value={item.unitPrice} onChange={event=>updateLine(index,'unitPrice',event.target.value)}/></label>
@@ -687,6 +698,7 @@ function InvoicePage({invoices,loading,onSave,onUpdatePayment,department='Genera
 }
 
 function InvoiceDocument({invoice}){
+ if(invoice.department==='AC') return <ACInvoiceDocument invoice={invoice}/>;
  return <article className="invoice-document">
   <header className="invoice-document-header">
    <div className="invoice-company-banner"><strong>Hisense</strong><span>Under Googa Electronics Limited</span><span>Funzi Road Industrial Area, Nairobi</span><span>+25470011311</span></div>
@@ -717,6 +729,40 @@ function InvoiceDocument({invoice}){
   </section>
   <footer className="invoice-footer">Thank you for your business.</footer>
  </article>;
+}
+
+function ACInvoiceDocument({invoice}) {
+  return <article className="invoice-document ac-invoice-document">
+   <header className="ac-invoice-header">
+    <div className="ac-invoice-brand">
+     <strong className="ac-invoice-hisense">Hisense</strong>
+     <span>The Official Distributor of Hisense in Kenya</span>
+    </div>
+    <div className="ac-invoice-googa"><strong>GOOGA</strong><span>ELECTRONICS LTD</span></div>
+    <address><strong>GOOGA ELECTRONICS FUNZI RD,</strong><span>Nairobi</span><strong>P.O.BOX 16174-00610,</strong><strong>Servicemanager@googa.co.ke</strong></address>
+   </header>
+   <div className="ac-invoice-meta"><strong>CLIENT: <span>{invoice.clientName}</span></strong><strong>DATE: <span>{fmtAcDate(invoice.invoiceDate)}</span></strong></div>
+   <div className="ac-invoice-title">PERFORM INVOICE</div>
+   <div className="table-scroll ac-invoice-table">
+    <table>
+     <thead><tr><th>SN</th><th>MODEL</th><th>DESCRIPTION</th><th>QTY</th><th>RATE</th><th>AMOUNT</th></tr></thead>
+     <tbody>
+      {invoice.lineItems.map((item,index)=><tr key={`${item.description}-${index}`}><td>{index+1}</td><td>{item.model||''}</td><td>{item.description}</td><td>{item.quantity}</td><td>{fmtKes(item.unitPrice).replace('KES ','')}</td><td>{fmtKes(Math.round(item.quantity*item.unitPrice*100)/100).replace('KES ','')}</td></tr>)}
+     </tbody>
+    </table>
+   </div>
+   <div className="ac-invoice-subtotal"><strong>SUB TOTAL</strong><strong>{fmtKes(invoice.subtotal).replace('KES ','')}</strong></div>
+   <p className="ac-invoice-note">NOTE: 1 FREE SERVICE AND MAINTENANCE AFTER 3 MONTHS</p>
+   <div className="ac-invoice-warranty">
+    <p><b>1</b><span>warranty Of All Hisense product Giving by 2 years</span></p>
+    <p><b> </b><span><strong>WARRANTY:</strong> if installation done by other company or Technicians then <strong>GOOGA</strong></span></p>
+    <p><b>2</b><span>Electronics does not offer any warranty</span></p>
+    <p><b>3</b><span>payment : cash in Advance</span></p>
+    <p><b>4</b><span>This Quotation is valid for 15 days</span></p>
+    <p><b>5</b><span>any extra charges , material will be provided by the customer</span></p>
+    <p><b>6</b><span>customer mast verified before delivery team left</span></p>
+   </div>
+  </article>;
 }
 
 function Dashboard({records,counts,loading,setPage,setSearch,onEdit}){
