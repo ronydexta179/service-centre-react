@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: service-centre-server
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm run start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
