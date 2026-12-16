@@ -52,7 +52,10 @@ export function createAccessControl(firebaseAuth, jwtSecret, jwtExpiresIn) {
     } catch (error) {
       if (error.statusCode === 403) return res.status(403).json({ error: error.message });
       console.error('Could not establish session:', error);
-      return res.status(401).json({ error: 'Invalid or expired Firebase token.' });
+      return res.status(401).json({
+        error: 'Firebase authentication failed. Sign in again and verify that the server Firebase Admin credentials use the same Firebase project.',
+        code: 'FIREBASE_AUTHENTICATION_FAILED',
+      });
     }
   }
 

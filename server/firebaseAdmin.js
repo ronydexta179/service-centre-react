@@ -7,6 +7,7 @@ import { getAuth } from 'firebase-admin/auth';
 dotenv.config({ path: new URL('.env', import.meta.url) });
 
 const serviceAccountPath = process.env.FIREBASE_SERVICE_ACCOUNT_PATH || process.env.GOOGLE_APPLICATION_CREDENTIALS;
+const projectId = process.env.FIREBASE_PROJECT_ID?.trim();
 let credential = applicationDefault();
 if (process.env.FIREBASE_SERVICE_ACCOUNT_JSON) {
   credential = cert(JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_JSON));
@@ -16,5 +17,17 @@ if (process.env.FIREBASE_SERVICE_ACCOUNT_JSON) {
   credential = cert(JSON.parse(readFileSync(resolvedPath, 'utf8')));
 }
 
-const app = getApps().length ? getApp() : initializeApp({ credential, projectId: process.env.FIREBASE_PROJECT_ID });
+if (!projectId) throw new Error('FIREBASE_PROJECT_ID is required.');
+
+const explicitCredentialConfigured = Boolean(process.env.FIREBASE_SERVICE_ACCOUNT_JSON || serviceAccountPath);
+const firebaseCredentialSource = process.env.FIREBASE_SERVICE_ACCOUNT_JSON
+  ? 'service-account-json'
+  : serviceAccountPath
+    ? 'service-account-path'
+    : 'application-default';
+
+const app = getApps().length ? getApp() : initializeApp({ credential, projectId });
 export const firebaseAuth = getAuth(app);
+export const firebaseProjectId = projectId;
+export const firebaseCredentialConfigured = explicitCredentialConfigured;
+export const firebaseCredentialSource = firebaseCredentialSource;
