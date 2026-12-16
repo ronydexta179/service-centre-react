@@ -534,6 +534,7 @@ function InvoicePage({invoices,loading,onSave,onUpdatePayment,department='Genera
  const emptyForm=()=>({paymentStatus:'Pending Payment',invoiceDate:today(),dueDate:'',clientName:'',clientContact:'',clientEmail:'',billingAddress:'',paymentTerms:'Due on receipt',bankName:'',payBillNumber:'',accountNumber:'',taxRate:'0',lineItems:[{description:'',quantity:'1',unitPrice:''}]});
  const [form,setForm]=useState(emptyForm);
  const [showForm,setShowForm]=useState(false);
+ const [editingId,setEditingId]=useState(null);
  const [viewingInvoice,setViewingInvoice]=useState(null);
  const [search,setSearch]=useState('');
  const [invoiceOutput,setInvoiceOutput]=useState('print');
@@ -551,7 +552,27 @@ function InvoicePage({invoices,loading,onSave,onUpdatePayment,department='Genera
  const updateLine=(index,field,value)=>setForm(current=>({...current,lineItems:current.lineItems.map((item,itemIndex)=>itemIndex===index?{...item,[field]:value}:item)}));
  const addLine=()=>setForm(current=>({...current,lineItems:[...current.lineItems,{description:'',quantity:'1',unitPrice:''}]}));
  const removeLine=index=>setForm(current=>({...current,lineItems:current.lineItems.filter((_,itemIndex)=>itemIndex!==index)}));
- const closeForm=()=>{setShowForm(false);setForm(emptyForm());};
+ const closeForm=()=>{setShowForm(false);setEditingId(null);setForm(emptyForm());};
+ const editInvoice=invoice=>{
+  setEditingId(invoice.id);
+  setForm({
+   paymentStatus:invoice.paymentStatus||'Pending Payment',
+   invoiceDate:invoice.invoiceDate||today(),
+   dueDate:invoice.dueDate||'',
+   clientName:invoice.clientName||'',
+   clientContact:invoice.clientContact||'',
+   clientEmail:invoice.clientEmail||'',
+   billingAddress:invoice.billingAddress||'',
+   paymentTerms:invoice.paymentTerms||'Due on receipt',
+   bankName:invoice.bankName||'',
+   payBillNumber:invoice.payBillNumber||'',
+   accountNumber:invoice.accountNumber||'',
+   taxRate:String(invoice.taxRate||0),
+   lineItems:(invoice.lineItems||[]).length?invoice.lineItems.map(item=>({description:item.description||'',quantity:String(item.quantity||1),unitPrice:String(item.unitPrice||0)})):[{description:'',quantity:'1',unitPrice:''}],
+  });
+  setViewingInvoice(null);
+  setShowForm(true);
+ };
  const savePaymentStatus=async(invoice,paymentStatus)=>{
   setUpdatingPaymentIds(current=>new Set(current).add(invoice.id));
   try{
@@ -600,7 +621,7 @@ function InvoicePage({invoices,loading,onSave,onUpdatePayment,department='Genera
     currency:'KES',
     taxRate:Number(form.taxRate),
     lineItems:form.lineItems.map(item=>({description:item.description.trim(),quantity:Number(item.quantity),unitPrice:Number(item.unitPrice)})),
-   });
+   },editingId);
    if(saved){closeForm();setViewingInvoice(saved);}
   }finally{setBusy(false);}
  };
@@ -609,11 +630,12 @@ function InvoicePage({invoices,loading,onSave,onUpdatePayment,department='Genera
   <div className="panel table-panel data-table">
    <div className="table-toolbar"><label className="search-box"><Search size={16}/><input type="search" aria-label="Search invoices" placeholder="Search invoice number, client, contact, amount…" value={search} onChange={event=>setSearch(event.target.value)}/></label><span className="muted">{visibleInvoices.length} of {departmentInvoices.length} invoices</span></div>
    {loading?<div className="empty">Loading invoices…</div>:departmentInvoices.length===0?<Empty text={department==='AC'?'No AC invoices have been created yet.':'No invoices have been created yet.'}/>:visibleInvoices.length===0?<Empty text="No invoices match your search."/>:
-    <div className="table-scroll"><table className="invoice-register-table"><thead><tr><th>Invoice number</th><th>Invoice date</th><th>Client</th><th>Contact</th><th>Total</th><th>Payment confirmation</th><th>Created by</th></tr></thead><tbody>
+    <div className="table-scroll"><table className="invoice-register-table"><thead><tr><th>Invoice number</th><th>Invoice date</th><th>Client</th><th>Contact</th><th>Total</th><th>Payment confirmation</th><th>Created by</th><th>Actions</th></tr></thead><tbody>
      {visibleInvoices.map(invoice=><tr key={invoice.id} className="invoice-register-row" tabIndex={0} aria-label={`View invoice ${invoice.invoiceNumber}`} onClick={()=>setViewingInvoice(invoice)} onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();setViewingInvoice(invoice);}}}>
       <td><strong className="job-number">{invoice.invoiceNumber}</strong></td><td>{fmt(invoice.invoiceDate)}</td><td>{invoice.clientName}</td><td>{invoice.clientContact}</td><td><strong>{fmtKes(invoice.total)}</strong></td>
       <td onClick={event=>event.stopPropagation()}><button type="button" className={`invoice-payment-status ${(invoice.paymentStatus||'Pending Payment')==='Already Paid'?'paid':'pending'}`} aria-label={`Payment status for ${invoice.invoiceNumber}: ${invoice.paymentStatus||'Pending Payment'}`} title={invoice.paymentStatus==='Already Paid'?'Paid status cannot be changed':'Confirm payment received'} disabled={invoice.paymentStatus==='Already Paid'||updatingPaymentIds.has(invoice.id)} onClick={()=>updatePaymentStatus(invoice,'Already Paid')}>{updatingPaymentIds.has(invoice.id)?'Saving…':invoice.paymentStatus||'Pending Payment'}</button></td>
       <td>{invoice.createdBy||'—'}</td>
+      <td onClick={event=>event.stopPropagation()}><div className="action-buttons"><button className="icon-btn" title="Edit invoice for reprinting" aria-label={`Edit invoice ${invoice.invoiceNumber}`} onClick={()=>editInvoice(invoice)}><Settings size={16}/></button></div></td>
      </tr>)}
     </tbody></table></div>}
    <div className="table-foot">Showing {visibleInvoices.length} of {departmentInvoices.length} invoices. Select a row to view or print. <span>Amounts in KES</span></div>
@@ -623,7 +645,7 @@ function InvoicePage({invoices,loading,onSave,onUpdatePayment,department='Genera
    <div className="invoice-payment-confirmation-summary"><strong>{paymentConfirmation.invoiceNumber}</strong><span>{paymentConfirmation.clientName}</span><strong>{fmtKes(paymentConfirmation.total)}</strong></div>
    <div className="delete-confirmation-actions"><button type="button" className="secondary" disabled={updatingPaymentIds.has(paymentConfirmation.id)} onClick={()=>setPaymentConfirmation(null)}>Cancel</button><button type="button" className="primary" disabled={updatingPaymentIds.has(paymentConfirmation.id)} onClick={confirmPayment}>{updatingPaymentIds.has(paymentConfirmation.id)?'Saving…':'Confirm as paid'}</button></div>
   </Overlay>}
-  {showForm&&<Overlay title="Create client invoice" className="invoice-form-overlay" onClose={closeForm}>
+  {showForm&&<Overlay title={editingId?'Edit client invoice':'Create client invoice'} className="invoice-form-overlay" onClose={closeForm}>
    <form className="panel data-form invoice-form" onSubmit={submit}>
     <div className="invoice-company-banner"><strong>Hisense</strong><span>Under Googa Electronics Limited</span><span>Funzi Road Industrial Area, Nairobi</span><span>+25470011311</span></div>
     <div className="data-form-grid">
@@ -653,13 +675,13 @@ function InvoicePage({invoices,loading,onSave,onUpdatePayment,department='Genera
      </div>
     </div>
     <div className="invoice-form-totals"><span>Subtotal <strong>{fmtKes(subtotalCents/100)}</strong></span><span>VAT ({Number(form.taxRate)||0}%) <strong>{fmtKes(taxCents/100)}</strong></span><span className="invoice-grand-total">Total <strong>{fmtKes((subtotalCents+taxCents)/100)}</strong></span></div>
-    <div className="form-actions"><span className="muted tiny">Invoice number will be generated automatically.</span><div className="data-form-actions"><button type="button" className="secondary" disabled={busy} onClick={closeForm}>Cancel</button><button className="primary" disabled={busy}>{busy?'Creating…':'Create invoice'}</button></div></div>
+    <div className="form-actions"><span className="muted tiny">{editingId?'The existing invoice number will be kept.':'Invoice number will be generated automatically.'}</span><div className="data-form-actions"><button type="button" className="secondary" disabled={busy} onClick={closeForm}>Cancel</button><button className="primary" disabled={busy}>{busy?(editingId?'Saving…':'Creating…'):(editingId?'Save and prepare reprint':'Create invoice')}</button></div></div>
    </form>
   </Overlay>}
   {viewingInvoice&&<Overlay title={`Invoice ${viewingInvoice.invoiceNumber}`} className="invoice-preview-overlay" onClose={()=>setViewingInvoice(null)}>
    <InvoiceDocument invoice={viewingInvoice}/>
    {pdfError&&<div className="error invoice-pdf-error" role="alert">{pdfError}</div>}
-   <div className="invoice-print-actions"><button type="button" className="secondary" onClick={()=>setViewingInvoice(null)}>Close</button><label className="invoice-output-select">Output<select value={invoiceOutput} onChange={event=>{setInvoiceOutput(event.target.value);setPdfError('');}}><option value="print">Print invoice</option><option value="pdf">Download PDF</option></select></label><button type="button" className="primary" disabled={pdfBusy} onClick={handleInvoiceOutput}>{pdfBusy?'Preparing PDF…':invoiceOutput==='pdf'?'Download PDF':'Print invoice'}</button></div>
+   <div className="invoice-print-actions"><button type="button" className="secondary" onClick={()=>editInvoice(viewingInvoice)}><Settings size={16}/> Edit</button><button type="button" className="secondary" onClick={()=>setViewingInvoice(null)}>Close</button><label className="invoice-output-select">Output<select value={invoiceOutput} onChange={event=>{setInvoiceOutput(event.target.value);setPdfError('');}}><option value="print">Print invoice</option><option value="pdf">Download PDF</option></select></label><button type="button" className="primary" disabled={pdfBusy} onClick={handleInvoiceOutput}>{pdfBusy?'Preparing PDF…':invoiceOutput==='pdf'?'Download PDF':'Print invoice'}</button></div>
   </Overlay>}
  </div>;
 }
