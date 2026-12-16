@@ -567,11 +567,11 @@ function InvoicePage({invoices,loading,onSave,onUpdatePayment,department='Genera
   const lineItems=[...current.lineItems];
   const index=lineItems.map(item=>String(item.model||'').trim()).lastIndexOf(itemName);
   if(index<0)return current;
-  lineItems.splice(index+1,0,{model:itemName,description:'',quantity:'1',unitPrice:''});
+  lineItems.splice(index+1,0,{model:itemName,description:'',quantity:'',unitPrice:''});
   return {...current,lineItems};
  });
  const beginAddItem=()=>{
-  setSelectedItemName(acItemNames[0]||'');
+  setSelectedItemName(acItemNames[acItemNames.length-1]||'');
   setAddItemStep('choose');
  };
  const createAcItem=()=>{
@@ -706,8 +706,7 @@ function InvoicePage({invoices,loading,onSave,onUpdatePayment,department='Genera
        <button type="button" className="icon-btn danger" title="Remove invoice item" aria-label="Remove invoice item" disabled={form.lineItems.length===1} onClick={()=>removeLine(index)}><Trash2 size={16}/></button>
       </div>)}</div>
      <button type="button" className="secondary invoice-add-line" onClick={department==='AC'?beginAddItem:addLine}><Plus size={15}/> Add item</button>
-     {department==='AC'&&addItemStep==='choose'&&<div className="ac-add-item-choice"><span>What would you like to add?</span><button type="button" className="secondary" onClick={createAcItem}>Item</button><button type="button" className="secondary" disabled={!acItemNames.length} onClick={()=>setAddItemStep('description')}>Description</button><button type="button" className="link" onClick={()=>setAddItemStep('')}>Cancel</button></div>}
-     {department==='AC'&&addItemStep==='description'&&<div className="ac-add-item-choice"><label>Put this description under<select value={selectedItemName} onChange={event=>setSelectedItemName(event.target.value)}><option value="">Select an item</option>{acItemNames.map(itemName=><option key={itemName} value={itemName}>{itemName}</option>)}</select></label><button type="button" className="secondary" disabled={!selectedItemName} onClick={createAcDescription}>Add description</button><button type="button" className="link" onClick={()=>setAddItemStep('')}>Cancel</button></div>}
+     {department==='AC'&&addItemStep==='choose'&&<div className="ac-add-item-choice"><span>What would you like to add?</span><button type="button" className="secondary" onClick={createAcItem}>Item</button><button type="button" className="secondary" disabled={!selectedItemName} onClick={createAcDescription}>Description{selectedItemName?` under ${selectedItemName}`:''}</button><button type="button" className="link" onClick={()=>setAddItemStep('')}>Cancel</button></div>}
      </div>
     </div>
     <div className="invoice-form-totals"><span>Subtotal <strong>{fmtKes(subtotalCents/100)}</strong></span><span>VAT ({Number(form.taxRate)||0}%) <strong>{fmtKes(taxCents/100)}</strong></span><span className="invoice-grand-total">Total <strong>{fmtKes((subtotalCents+taxCents)/100)}</strong></span></div>
