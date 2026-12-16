@@ -552,22 +552,38 @@ function InvoicePage({invoices,loading,onSave,onUpdatePayment,department='Genera
  const [busy,setBusy]=useState(false);
  const [updatingPaymentIds,setUpdatingPaymentIds]=useState(()=>new Set());
  const [paymentConfirmation,setPaymentConfirmation]=useState(null);
+ const [addItemStep,setAddItemStep]=useState('');
+ const [selectedItemName,setSelectedItemName]=useState('');
  const subtotalCents=form.lineItems.reduce((sum,item)=>sum+Math.round((Number(item.quantity)||0)*(Number(item.unitPrice)||0)*100),0);
  const taxCents=Math.round(subtotalCents*(Number(form.taxRate)||0)/100);
  const searchTerm=search.trim().toLowerCase();
  const departmentInvoices=invoices.filter(invoice=>department==='AC' ? invoice.department==='AC' : invoice.department!=='AC');
+ const acItemNames=[...new Set(form.lineItems.map(item=>String(item.model||'').trim()).filter(Boolean))];
  const visibleInvoices=departmentInvoices.filter(invoice=>!searchTerm||[invoice.invoiceNumber,invoice.paymentStatus,invoice.invoiceDate,invoice.clientName,invoice.clientContact,invoice.clientEmail,invoice.billingAddress,invoice.bankName,invoice.payBillNumber,invoice.accountNumber,invoice.total,fmtKes(invoice.total),invoice.createdBy].some(value=>String(value??'').toLowerCase().includes(searchTerm)));
  const change=(field,value)=>setForm(current=>({...current,[field]:value}));
  const updateLine=(index,field,value)=>setForm(current=>({...current,lineItems:current.lineItems.map((item,itemIndex)=>itemIndex===index?{...item,[field]:value}:item)}));
  const addLine=()=>setForm(current=>({...current,lineItems:[...current.lineItems,{model:'',description:'',quantity:'1',unitPrice:''}]}));
- const addDescription=index=>setForm(current=>{
-  const source=current.lineItems[index];
+ const addDescriptionForItem=itemName=>setForm(current=>{
   const lineItems=[...current.lineItems];
-  lineItems.splice(index+1,0,{model:source.model,description:'',quantity:'1',unitPrice:''});
+  const index=lineItems.map(item=>String(item.model||'').trim()).lastIndexOf(itemName);
+  if(index<0)return current;
+  lineItems.splice(index+1,0,{model:itemName,description:'',quantity:'1',unitPrice:''});
   return {...current,lineItems};
  });
+ const beginAddItem=()=>{
+  setSelectedItemName(acItemNames[0]||'');
+  setAddItemStep('choose');
+ };
+ const createAcItem=()=>{
+  addLine();
+  setAddItemStep('');
+ };
+ const createAcDescription=()=>{
+  addDescriptionForItem(selectedItemName);
+  setAddItemStep('');
+ };
  const removeLine=index=>setForm(current=>({...current,lineItems:current.lineItems.filter((_,itemIndex)=>itemIndex!==index)}));
- const closeForm=()=>{setShowForm(false);setEditingId(null);setForm(emptyForm());};
+ const closeForm=()=>{setShowForm(false);setEditingId(null);setAddItemStep('');setForm(emptyForm());};
  const editInvoice=invoice=>{
   setEditingId(invoice.id);
   setForm({
@@ -680,15 +696,18 @@ function InvoicePage({invoices,loading,onSave,onUpdatePayment,department='Genera
       <Field label="Account"><input maxLength="80" value={form.accountNumber} onChange={event=>change('accountNumber',event.target.value)} placeholder="Account number"/></Field>
      </div></div>}
      <div className="invoice-line-items field wide">
-      <span>Invoice items *</span>
+      <span>{department==='AC'?'Items and descriptions *':'Invoice items *'}</span>
       <div className="invoice-line-list">{form.lineItems.map((item,index)=><div className={`invoice-line-row ${department==='AC'?'ac-invoice-line-row':''}`} key={index}>
-       {department==='AC'&&<label>Model<input maxLength="120" value={item.model} onChange={event=>updateLine(index,'model',event.target.value)} placeholder="AC model"/></label>}
-       <label className="invoice-description-field">Description<input required maxLength="240" value={item.description} onChange={event=>updateLine(index,'description',event.target.value)} placeholder="Item or service"/>{department==='AC'&&<button type="button" className="secondary ac-add-description" onClick={()=>addDescription(index)}><Plus size={13}/> Add description</button>}</label>
+      {department==='AC'&&<label>Item<input required maxLength="120" value={item.model} onChange={event=>updateLine(index,'model',event.target.value)} placeholder="Item name"/></label>}
+       <label className="invoice-description-field">Description<input required maxLength="240" value={item.description} onChange={event=>updateLine(index,'description',event.target.value)} placeholder="Item or service"/></label>
        <label>Quantity<input type="number" required min="0.01" step="0.01" value={item.quantity} onChange={event=>updateLine(index,'quantity',event.target.value)}/></label>
-       <label>Unit price (KES)<input type="number" required min="0" step="0.01" value={item.unitPrice} onChange={event=>updateLine(index,'unitPrice',event.target.value)}/></label>
+       <label>{department==='AC'?'Rate (KES)':'Unit price (KES)'}<input type="number" required min="0" step="0.01" value={item.unitPrice} onChange={event=>updateLine(index,'unitPrice',event.target.value)}/></label>
+      {department==='AC'&&<label className="ac-invoice-amount-field">Amount (KES)<output>{fmtKes((Number(item.quantity)||0)*(Number(item.unitPrice)||0))}</output></label>}
        <button type="button" className="icon-btn danger" title="Remove invoice item" aria-label="Remove invoice item" disabled={form.lineItems.length===1} onClick={()=>removeLine(index)}><Trash2 size={16}/></button>
       </div>)}</div>
-      <button type="button" className="secondary invoice-add-line" onClick={addLine}><Plus size={15}/> Add item</button>
+     <button type="button" className="secondary invoice-add-line" onClick={department==='AC'?beginAddItem:addLine}><Plus size={15}/> Add item</button>
+     {department==='AC'&&addItemStep==='choose'&&<div className="ac-add-item-choice"><span>What would you like to add?</span><button type="button" className="secondary" onClick={createAcItem}>Item</button><button type="button" className="secondary" disabled={!acItemNames.length} onClick={()=>setAddItemStep('description')}>Description</button><button type="button" className="link" onClick={()=>setAddItemStep('')}>Cancel</button></div>}
+     {department==='AC'&&addItemStep==='description'&&<div className="ac-add-item-choice"><label>Put this description under<select value={selectedItemName} onChange={event=>setSelectedItemName(event.target.value)}><option value="">Select an item</option>{acItemNames.map(itemName=><option key={itemName} value={itemName}>{itemName}</option>)}</select></label><button type="button" className="secondary" disabled={!selectedItemName} onClick={createAcDescription}>Add description</button><button type="button" className="link" onClick={()=>setAddItemStep('')}>Cancel</button></div>}
      </div>
     </div>
     <div className="invoice-form-totals"><span>Subtotal <strong>{fmtKes(subtotalCents/100)}</strong></span><span>VAT ({Number(form.taxRate)||0}%) <strong>{fmtKes(taxCents/100)}</strong></span><span className="invoice-grand-total">Total <strong>{fmtKes((subtotalCents+taxCents)/100)}</strong></span></div>
@@ -747,7 +766,7 @@ function ACInvoiceDocument({invoice}) {
    <div className="ac-invoice-title">PERFORM INVOICE</div>
    <div className="table-scroll ac-invoice-table">
     <table>
-     <thead><tr><th>SN</th><th>MODEL</th><th>DESCRIPTION</th><th>QTY</th><th>RATE</th><th>AMOUNT</th></tr></thead>
+     <thead><tr><th>SN</th><th>ITEM</th><th>DESCRIPTION</th><th>QTY</th><th>RATE</th><th>AMOUNT</th></tr></thead>
      <tbody>
       {invoice.lineItems.map((item,index)=>{
        const model=(item.model||'');
@@ -759,7 +778,7 @@ function ACInvoiceDocument({invoice}) {
        }
        return <tr key={`${item.description}-${index}`}>
         <td>{index+1}</td>
-        {mergesModel&&<td className="ac-model-cell" rowSpan={rowSpan}>{model}</td>}
+        {mergesModel&&<td className="ac-item-cell" rowSpan={rowSpan}>{model}</td>}
         <td className="ac-description-cell">{item.description}</td>
         <td>{item.quantity}</td>
         <td>{fmtKes(item.unitPrice).replace('KES ','')}</td>

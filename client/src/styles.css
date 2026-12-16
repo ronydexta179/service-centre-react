@@ -277,11 +277,15 @@
 .invoice-line-items{gap:10px}
 .invoice-line-list{display:grid;gap:9px}
 .invoice-line-row{display:grid;grid-template-columns:minmax(0,2fr) minmax(85px,.65fr) minmax(120px,1fr) 32px;align-items:end;gap:9px;padding:11px;border:1px solid #e8edef;border-radius:8px;background:#fbfcfc}
-.invoice-line-row.ac-invoice-line-row{grid-template-columns:minmax(120px,1fr) minmax(0,2fr) minmax(85px,.65fr) minmax(120px,1fr) 32px}
+.invoice-line-row.ac-invoice-line-row{grid-template-columns:minmax(100px,.9fr) minmax(0,1.8fr) minmax(75px,.55fr) minmax(90px,.8fr) minmax(100px,.9fr) 32px}
 .invoice-line-row label{display:grid;gap:6px;color:#718093;font-size:10px;font-weight:600}
 .invoice-line-row .icon-btn{margin-bottom:4px}
-.ac-add-description{justify-self:start;display:inline-flex;align-items:center;gap:4px;padding:5px 8px;font-size:10px}
+.ac-invoice-amount-field output{min-height:36px;display:flex;align-items:center;padding:8px 10px;border:1px solid #e1e7eb;border-radius:5px;background:#f4f7f8;color:#34495d;font-variant-numeric:tabular-nums}
 .invoice-add-line{justify-self:start;padding:8px 11px}
+.ac-add-item-choice{display:flex;align-items:end;gap:9px;flex-wrap:wrap;padding:12px;border:1px solid #e8edef;border-radius:8px;background:#fbfcfc}
+.ac-add-item-choice>span{align-self:center;color:#718093;font-size:11px;font-weight:600}
+.ac-add-item-choice label{display:grid;gap:6px;min-width:220px;color:#718093;font-size:10px;font-weight:600}
+.ac-add-item-choice select{padding:9px;border:1px solid #dfe6eb;border-radius:5px;background:#fff;color:#34495d}
 .invoice-form-totals,.invoice-document-totals{display:grid;gap:9px;margin:18px 0 0 auto;width:min(100%,320px);font-size:11px;color:#647689}
 .invoice-form-totals>span,.invoice-document-totals>span{display:flex;justify-content:space-between;gap:14px}
 .invoice-form-totals strong,.invoice-document-totals strong{color:#293d50;font-variant-numeric:tabular-nums}
@@ -311,7 +315,7 @@
 .ac-invoice-table table{width:100%;border-collapse:collapse}
 .ac-invoice-document .ac-invoice-table th{border:1px solid #4f5a67;background:#fff;color:#111;text-align:center;font-size:11px}
 .ac-invoice-document .ac-invoice-table td{border:1px solid #4f5a67;font-size:10px}
-.ac-invoice-document .ac-invoice-table .ac-model-cell{vertical-align:middle;text-align:center}
+.ac-invoice-document .ac-invoice-table .ac-item-cell{vertical-align:middle;text-align:center}
 .ac-invoice-document .ac-invoice-table .ac-description-cell{white-space:pre-wrap;vertical-align:top}
 .ac-invoice-document .ac-invoice-table td:nth-child(1),.ac-invoice-document .ac-invoice-table td:nth-child(4),.ac-invoice-document .ac-invoice-table td:nth-child(5),.ac-invoice-document .ac-invoice-table td:nth-child(6){text-align:right}
 .ac-invoice-subtotal{display:grid;grid-template-columns:1fr 130px;margin-left:auto;width:270px;border:1px solid #4f5a67;border-top:0}

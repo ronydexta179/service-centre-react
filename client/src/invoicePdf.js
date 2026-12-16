@@ -128,7 +128,7 @@ export async function createInvoicePdf(invoice) {
     const acColumns = [margin, margin + 40, margin + 138, margin + 340, margin + 406, margin + 470, pageSize[0] - margin];
     rectangle(margin, top, contentWidth, tableHeaderHeight, colors.white);
     text('SN', margin + 10, top + 9, bold, 9);
-    text('MODEL', margin + 55, top + 9, bold, 9);
+    text('ITEM', margin + 55, top + 9, bold, 9);
     text('DESCRIPTION', margin + 190, top + 9, bold, 9);
     text('QTY', margin + 350, top + 9, bold, 9);
     text('RATE', margin + 414, top + 9, bold, 9);
