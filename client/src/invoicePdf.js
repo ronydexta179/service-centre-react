@@ -109,15 +109,15 @@ export async function createInvoicePdf(invoice) {
     rectangle(margin, top, contentWidth, headerHeight, colors.white);
     page.drawRectangle({ x: margin, y: pageSize[1] - top - headerHeight, width: contentWidth, height: headerHeight, borderColor: colors.ink, borderWidth: 0.8 });
     if (logo) {
-      const logoWidth = 210;
+      const logoWidth = 250;
       const logoHeight = logoWidth * (logo.height / logo.width);
-      page.drawImage(logo, { x: margin + 8, y: pageSize[1] - top - 82, width: logoWidth, height: Math.min(logoHeight, 68) });
+      const renderedHeight = Math.min(logoHeight, 82);
+      page.drawImage(logo, { x: margin + 14, y: pageSize[1] - top - 12 - renderedHeight, width: logoWidth, height: renderedHeight });
     }
-    text('GOOGA ELECTRONICS FUNZI RD,', margin + 286, top + 13, bold, 8);
-    text('Nairobi', margin + 286, top + 28, bold, 8);
-    text('P.O.BOX 16174-00610,', margin + 286, top + 43, bold, 8);
-    text('Servicemanager@googa.co.ke', margin + 286, top + 58, bold, 8);
-    verticalLine(margin + 210, top, top + headerHeight, colors.ink, 0.8);
+    text('GOOGA ELECTRONICS FUNZI RD,', margin + 286, top + 18, bold, 8);
+    text('Nairobi', margin + 286, top + 33, bold, 8);
+    text('P.O.BOX 16174-00610,', margin + 286, top + 48, bold, 8);
+    text('Servicemanager@googa.co.ke', margin + 286, top + 63, bold, 8);
     verticalLine(margin + 278, top, top + headerHeight, colors.ink, 0.8);
     text('CLIENT:', margin + 8, top + headerHeight - 28, bold, 10);
     wrapped(invoice.clientName, margin + 62, top + headerHeight - 29, 220, bold, 10, 12);
@@ -138,25 +138,43 @@ export async function createInvoicePdf(invoice) {
     line(margin, pageSize[0] - margin, top + tableHeaderHeight, colors.ink, 0.8);
     top += tableHeaderHeight;
 
-    for (const [index, item] of (invoice.lineItems || []).entries()) {
-      const descriptionLines = wrapText(item.description, regular, 8, 192);
-      const rowHeight = Math.max(30, descriptionLines.length * 11 + 12);
-      if (top + rowHeight > pageSize[1] - margin - 220) {
+    const acItems = invoice.lineItems || [];
+    let acIndex = 0;
+    while (acIndex < acItems.length) {
+      let groupEnd = acIndex + 1;
+      const model = acItems[acIndex].model || '';
+      while (groupEnd < acItems.length && (acItems[groupEnd].model || '') === model) groupEnd++;
+      const group = acItems.slice(acIndex, groupEnd);
+      const rowData = group.map(item => {
+        const descriptionLines = wrapText(item.description, regular, 8, 192);
+        return { item, descriptionLines, rowHeight: Math.max(30, descriptionLines.length * 11 + 12) };
+      });
+      const groupHeight = rowData.reduce((sum, row) => sum + row.rowHeight, 0);
+      if (top + groupHeight > pageSize[1] - margin - 220) {
         addPage(true);
         top += 10;
         acColumns.forEach(x => verticalLine(x, top, top + tableHeaderHeight, colors.ink, 0.8));
         top += tableHeaderHeight;
       }
-      descriptionLines.forEach((description, lineIndex) => text(description, margin + 145, top + 8 + lineIndex * 11, regular, 8));
-      text(String(index + 1), margin + 10, top + 8, regular, 8);
-      text(pdfText(item.model), margin + 48, top + 8, regular, 8);
-      rightText(String(item.quantity), margin + 398, top + 8, regular, 8);
-      rightText(moneyText(item.unitPrice).replace('KES ', ''), margin + 462, top + 8, regular, 8);
-      const amount = Math.round(Number(item.quantity) * Number(item.unitPrice) * 100) / 100;
-      rightText(moneyText(amount).replace('KES ', ''), pageSize[0] - margin - 8, top + 8, regular, 8);
-      acColumns.forEach(x => verticalLine(x, top, top + rowHeight, colors.ink, 0.8));
-      line(margin, pageSize[0] - margin, top + rowHeight, colors.ink, 0.8);
-      top += rowHeight;
+
+      const modelLines = wrapText(model, regular, 8, 78);
+      const modelBlockHeight = groupHeight;
+      const modelTop = top + Math.max(8, (modelBlockHeight - modelLines.length * 11) / 2);
+      modelLines.forEach((modelLine, lineIndex) => text(modelLine, margin + 48, modelTop + lineIndex * 11, regular, 8));
+
+      rowData.forEach(({ item, descriptionLines, rowHeight }, rowIndex) => {
+        const rowTop = top;
+        descriptionLines.forEach((description, lineIndex) => text(description, margin + 145, rowTop + 8 + lineIndex * 11, regular, 8));
+        text(String(acIndex + rowIndex + 1), margin + 10, rowTop + 8, regular, 8);
+        rightText(String(item.quantity), margin + 398, rowTop + 8, regular, 8);
+        rightText(moneyText(item.unitPrice).replace('KES ', ''), margin + 462, rowTop + 8, regular, 8);
+        const amount = Math.round(Number(item.quantity) * Number(item.unitPrice) * 100) / 100;
+        rightText(moneyText(amount).replace('KES ', ''), pageSize[0] - margin - 8, rowTop + 8, regular, 8);
+        acColumns.forEach(x => verticalLine(x, rowTop, rowTop + rowHeight, colors.ink, 0.8));
+        line(margin, pageSize[0] - margin, rowTop + rowHeight, colors.ink, 0.8);
+        top += rowHeight;
+      });
+      acIndex = groupEnd;
     }
 
     const subtotalRowHeight = 42;

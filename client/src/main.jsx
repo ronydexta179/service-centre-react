@@ -743,7 +743,23 @@ function ACInvoiceDocument({invoice}) {
     <table>
      <thead><tr><th>SN</th><th>MODEL</th><th>DESCRIPTION</th><th>QTY</th><th>RATE</th><th>AMOUNT</th></tr></thead>
      <tbody>
-      {invoice.lineItems.map((item,index)=><tr key={`${item.description}-${index}`}><td>{index+1}</td><td>{item.model||''}</td><td>{item.description}</td><td>{item.quantity}</td><td>{fmtKes(item.unitPrice).replace('KES ','')}</td><td>{fmtKes(Math.round(item.quantity*item.unitPrice*100)/100).replace('KES ','')}</td></tr>)}
+      {invoice.lineItems.map((item,index)=>{
+       const model=(item.model||'');
+       const previousModel=index>0?(invoice.lineItems[index-1].model||''):null;
+       const mergesModel=index===0||model!==previousModel;
+       let rowSpan=1;
+       if(mergesModel){
+        for(let next=index+1;next<invoice.lineItems.length&&((invoice.lineItems[next].model||'')===model);next++)rowSpan++;
+       }
+       return <tr key={`${item.description}-${index}`}>
+        <td>{index+1}</td>
+        {mergesModel&&<td className="ac-model-cell" rowSpan={rowSpan}>{model}</td>}
+        <td className="ac-description-cell">{item.description}</td>
+        <td>{item.quantity}</td>
+        <td>{fmtKes(item.unitPrice).replace('KES ','')}</td>
+        <td>{fmtKes(Math.round(item.quantity*item.unitPrice*100)/100).replace('KES ','')}</td>
+       </tr>;
+      })}
      </tbody>
     </table>
    </div>
