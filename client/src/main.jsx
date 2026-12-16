@@ -33,6 +33,7 @@ const nav = [
   { id:'records', label:'All records', icon:ClipboardList },
   { id:'status', label:'Work status', icon:Activity },
   { id:'finance', label:'Finance', icon:Wallet },
+  { id:'acTeam', label:'AC Team', icon:CalendarDays },
   { id:'appliances', label:'Home appliances', icon:Package },
   { id:'storeRepairs', label:'Store repairs', icon:Wrench },
   { id:'receiveNotes', label:'Delivery notes', icon:Archive },
@@ -149,6 +150,7 @@ function App(){
  const [storeRepairs,setStoreRepairs]=useState([]);
  const [receiveNotes,setReceiveNotes]=useState([]);
  const [calls,setCalls]=useState([]);
+ const [acSurveys,setAcSurveys]=useState([]);
  const [invoices,setInvoices]=useState([]);
  const [pettyCashLoading,setPettyCashLoading]=useState(true);
  const [pettyCashFundLoadsLoading,setPettyCashFundLoadsLoading]=useState(true);
@@ -156,6 +158,7 @@ function App(){
  const [storeRepairsLoading,setStoreRepairsLoading]=useState(true);
  const [receiveNotesLoading,setReceiveNotesLoading]=useState(true);
  const [callsLoading,setCallsLoading]=useState(true);
+ const [acSurveysLoading,setAcSurveysLoading]=useState(true);
  const [invoicesLoading,setInvoicesLoading]=useState(true);
  const [page,setPage]=useState('dashboard');
  const [recordType,setRecordType]=useState('jobCard');
@@ -178,7 +181,7 @@ function App(){
  });},[]);
  useEffect(()=>{if(!mobileNav)return;const closeOnOutsideClick=(event)=>{if(!(event.target instanceof Element)||!event.target.closest('.sidebar.open, .mobile-menu'))setMobileNav(false);};const closeOnEscape=event=>{if(event.key==='Escape')setMobileNav(false);};document.addEventListener('pointerdown',closeOnOutsideClick);document.addEventListener('keydown',closeOnEscape);return()=>{document.removeEventListener('pointerdown',closeOnOutsideClick);document.removeEventListener('keydown',closeOnEscape);};},[mobileNav]);
  useEffect(()=>{
-  if(!user){setRecords([]);setItemTypes([]);deletingRecordIdsRef.current=new Set();setDeletingRecordIds(new Set());setPettyCashEntries([]);setPettyCashFundLoads([]);setAppliances([]);setStoreRepairs([]);setReceiveNotes([]);setCalls([]);setInvoices([]);setPettyCashLoading(false);setPettyCashFundLoadsLoading(false);setAppliancesLoading(false);setStoreRepairsLoading(false);setReceiveNotesLoading(false);setCallsLoading(false);setInvoicesLoading(false);setLoading(false);return;}
+  if(!user){setRecords([]);setItemTypes([]);deletingRecordIdsRef.current=new Set();setDeletingRecordIds(new Set());setPettyCashEntries([]);setPettyCashFundLoads([]);setAppliances([]);setStoreRepairs([]);setReceiveNotes([]);setCalls([]);setAcSurveys([]);setInvoices([]);setPettyCashLoading(false);setPettyCashFundLoadsLoading(false);setAppliancesLoading(false);setStoreRepairsLoading(false);setReceiveNotesLoading(false);setCallsLoading(false);setAcSurveysLoading(false);setInvoicesLoading(false);setLoading(false);return;}
   let active=true;
   let socket;
   const sessionRefreshTimer=window.setInterval(async()=>{
@@ -196,6 +199,7 @@ function App(){
   setStoreRepairsLoading(true);
   setReceiveNotesLoading(true);
   setCallsLoading(true);
+  setAcSurveysLoading(true);
   setInvoicesLoading(true);
   const loadRecords=async()=>{
    try{const data=await apiRequest(user,'/api/records');if(active)setRecords(current=>{const loadedIds=new Set(data.map(record=>record.id));const recordsAnimatingOut=current.filter(record=>deletingRecordIdsRef.current.has(record.id)&&!loadedIds.has(record.id));return [...data,...recordsAnimatingOut];});}
@@ -221,6 +225,7 @@ function App(){
   const loadStoreRepairs=loadResource('/api/store-repairs',setStoreRepairs,setStoreRepairsLoading,'store repair items');
   const loadReceiveNotes=loadResource('/api/receive-notes',setReceiveNotes,setReceiveNotesLoading,'delivery notes');
   const loadCalls=loadResource('/api/calls',setCalls,setCallsLoading,'calls');
+  const loadAcSurveys=loadResource('/api/ac-surveys',setAcSurveys,setAcSurveysLoading,'AC surveys');
   const loadInvoices=loadResource('/api/invoices',setInvoices,setInvoicesLoading,'invoices');
   loadRecords();
   loadItemTypes();
@@ -230,6 +235,7 @@ function App(){
   loadStoreRepairs();
   loadReceiveNotes();
   loadCalls();
+  loadAcSurveys();
   loadInvoices();
   connectRealtime(user).then(connection=>{
    if(!active){connection.disconnect();return;}
@@ -243,6 +249,7 @@ function App(){
    socket.on('store-repairs:changed',loadStoreRepairs);
    socket.on('receive-notes:changed',loadReceiveNotes);
    socket.on('calls:changed',loadCalls);
+   socket.on('ac-surveys:changed',loadAcSurveys);
    socket.on('invoices:changed',loadInvoices);
   }).catch(e=>{console.error('Realtime connection failed:',e);});
   return()=>{active=false;window.clearInterval(sessionRefreshTimer);socket?.disconnect();};
@@ -350,6 +357,7 @@ function App(){
    if(path==='/api/store-repairs')updateEntries(setStoreRepairs);
    if(path==='/api/receive-notes')updateEntries(setReceiveNotes);
    if(path==='/api/calls')updateEntries(setCalls);
+   if(path==='/api/ac-surveys')updateEntries(setAcSurveys);
    notify(`${label} ${id?'updated':'added'} successfully.`);
    return true;
   }catch(e){notify(`Could not save ${label.toLowerCase()}: ${e.message}`,'error');return false;}
@@ -373,6 +381,7 @@ function App(){
    if(path==='/api/store-repairs')setStoreRepairs(current=>current.filter(entry=>entry.id!==id));
    if(path==='/api/receive-notes')setReceiveNotes(current=>current.filter(entry=>entry.id!==id));
    if(path==='/api/calls')setCalls(current=>current.filter(entry=>entry.id!==id));
+   if(path==='/api/ac-surveys')setAcSurveys(current=>current.filter(entry=>entry.id!==id));
    notify(`${label} deleted.`);
    return true;
   }catch(e){notify(`Could not delete ${label.toLowerCase()}: ${e.message}`,'error');return false;}
@@ -397,14 +406,14 @@ function App(){
  if(!authReady)return <div className="loading-screen">Loading service centre…</div>;
  if(!user)return <AuthScreen/>;
  const active=nav.find(n=>n.id===page)?.label||'Dashboard';
- const allRecordCount=records.length+pettyCashEntries.length+pettyCashFundLoads.length+appliances.length+receiveNotes.length+calls.length;
+ const allRecordCount=records.length+pettyCashEntries.length+pettyCashFundLoads.length+appliances.length+receiveNotes.length+calls.length+acSurveys.length;
  return <div className="app-shell">
   <aside id="workspace-navigation" className={`sidebar ${mobileNav?'open':''}`}>
    <div className="side-brand"><div className="brand-mark small"><Wrench size={18}/></div><div><strong>Service Centre</strong><span>RECORDS MANAGEMENT</span></div><button className="mobile-close" aria-label="Close navigation" onClick={()=>setMobileNav(false)}><X/></button></div>
    <div className="workspace-label">WORKSPACE</div>
    <nav>{nav.map(item=>{
     const Icon=item.icon;
-    const navCount=item.id==='records'?allRecordCount:item.id==='finance'?pettyCashEntries.length+pettyCashFundLoads.length+invoices.length:item.id==='appliances'?appliances.length:item.id==='receiveNotes'?receiveNotes.length:item.id==='pendingCalls'?calls.filter(call=>call.status!=='Sorted').length:undefined;
+    const navCount=item.id==='records'?allRecordCount:item.id==='finance'?pettyCashEntries.length+pettyCashFundLoads.length+invoices.length:item.id==='acTeam'?acSurveys.length:item.id==='appliances'?appliances.length:item.id==='receiveNotes'?receiveNotes.length:item.id==='pendingCalls'?calls.filter(call=>call.status!=='Sorted').length:undefined;
     return <button key={item.id} className={`nav-item ${page===item.id?'active':''}`} onClick={()=>{setPage(item.id);setEditing(null);setMobileNav(false)}}>
      <Icon size={18}/><span>{item.label}</span>{navCount!==undefined&&<span className="nav-count">{navCount}</span>}
     </button>;
@@ -419,6 +428,7 @@ function App(){
     {page==='records'&&<AllRecordsPage serviceRecords={records} serviceRecordCount={records.length} deletingRecordIds={deletingRecordIds} pettyCashEntries={pettyCashEntries} pettyCashFundLoads={pettyCashFundLoads} appliances={appliances} receiveNotes={receiveNotes} calls={calls} pettyCashLoading={pettyCashLoading} pettyCashFundLoadsLoading={pettyCashFundLoadsLoading} appliancesLoading={appliancesLoading} receiveNotesLoading={receiveNotesLoading} callsLoading={callsLoading} search={search} setSearch={setSearch} recordType={recordType} setRecordType={setRecordType} loading={loading} onEdit={record=>setEditing(record)} onDelete={removeRecord} onBulkSaveRecord={bulkSaveRecord} onBulkSaveAppliance={(data,id)=>bulkSaveResource('/api/appliances',data,id)} onBulkSaveDeliveryNote={(data,id)=>bulkSaveResource('/api/receive-notes',data,id)}/>}
     {page==='status'&&<RecordsPage page="status" records={records} allCount={records.length} search={search} setSearch={setSearch} recordType={recordType} setRecordType={setRecordType} loading={loading} onEdit={r=>setEditing(r)} onDelete={removeRecord} onNew={()=>{setEditing(null);setPage('new')}}/>}
     {page==='finance'&&<FinancePage entries={pettyCashEntries} fundLoads={pettyCashFundLoads} pettyCashLoading={pettyCashLoading} fundLoadsLoading={pettyCashFundLoadsLoading} invoices={invoices} invoicesLoading={invoicesLoading} onSaveEntry={(entry,id)=>saveResource('/api/petty-cash','Petty cash entry',entry,id)} onDeleteEntry={removeVerifiedPettyCashResource} onCreateDeleteChallenge={createPettyCashDeleteChallenge} onLoadFunds={(data,id)=>saveResource('/api/petty-cash/loads','Petty cash fund load',data,id)} onSaveInvoice={saveInvoice} onUpdateInvoicePayment={updateInvoicePayment}/>}
+    {page==='acTeam'&&<ACTeamPage surveys={acSurveys} loading={acSurveysLoading} invoices={invoices} invoicesLoading={invoicesLoading} onSaveSurvey={(survey,id)=>saveResource('/api/ac-surveys','AC survey',survey,id)} onDeleteSurvey={id=>removeResource('/api/ac-surveys','AC survey',id)} onSaveInvoice={saveInvoice} onUpdateInvoicePayment={updateInvoicePayment}/>}
     {page==='appliances'&&<AppliancesPage entries={appliances} itemTypes={itemTypes} onCreateItemType={createItemType} onDeleteItemType={deleteItemType} loading={appliancesLoading} onSave={(entry,id)=>saveResource('/api/appliances','Home appliance entry',entry,id)} onDelete={id=>removeResource('/api/appliances','Home appliance entry',id)} onBulkSave={(data,id)=>bulkSaveResource('/api/appliances',data,id)}/>}
     {page==='storeRepairs'&&<StoreRepairsPage entries={storeRepairs} categories={storeCategories} onCreateCategory={createStoreCategory} onDeleteCategory={deleteStoreCategory} loading={storeRepairsLoading} onExit={()=>setPage('dashboard')} onSave={(entry,id)=>saveResource('/api/store-repairs','Store repair item',entry,id)} onDelete={id=>removeResource('/api/store-repairs','Store repair item',id)} onBulkSave={(data,id)=>bulkSaveResource('/api/store-repairs',data,id)}/>}
     {page==='receiveNotes'&&<DeliveryNotesPage entries={receiveNotes} itemTypes={itemTypes} onCreateItemType={createItemType} onDeleteItemType={deleteItemType} loading={receiveNotesLoading} onSave={(note,id)=>saveResource('/api/receive-notes','Delivery note',note,id)} onDelete={id=>removeResource('/api/receive-notes','Delivery note',id)} onBulkSave={(data,id)=>bulkSaveResource('/api/receive-notes',data,id)}/>}
@@ -457,7 +467,7 @@ function FinancePage({entries,fundLoads,pettyCashLoading,fundLoadsLoading,invoic
   return {start:`${month}-01`,end:dateKey(new Date(year,monthNumber,1))};
  };
  const invoiceMonthRange=monthRange(invoiceMonth);
- const periodInvoices=invoices.filter(invoice=>invoicePeriod==='alltime'||(invoicePeriod==='week'?invoice.invoiceDate===invoiceDay:invoice.invoiceDate>=invoiceMonthRange.start&&invoice.invoiceDate<invoiceMonthRange.end));
+ const periodInvoices=invoices.filter(invoice=>invoice.department!=='AC'&&(invoicePeriod==='alltime'||(invoicePeriod==='week'?invoice.invoiceDate===invoiceDay:invoice.invoiceDate>=invoiceMonthRange.start&&invoice.invoiceDate<invoiceMonthRange.end)));
  const invoiceTotalCents=periodInvoices.reduce((sum,invoice)=>sum+Math.round(Number(invoice.total||0)*100),0);
  const paidInvoices=periodInvoices.filter(invoice=>invoice.paymentStatus==='Already Paid');
  const pendingInvoices=periodInvoices.filter(invoice=>invoice.paymentStatus!=='Already Paid');
@@ -520,7 +530,7 @@ function FinanceOverviewCard({title,value,note,icon:Icon,tone,period,onPeriodCha
  </div>;
 }
 
-function InvoicePage({invoices,loading,onSave,onUpdatePayment}){
+function InvoicePage({invoices,loading,onSave,onUpdatePayment,department='General'}){
  const emptyForm=()=>({paymentStatus:'Pending Payment',invoiceDate:today(),dueDate:'',clientName:'',clientContact:'',clientEmail:'',billingAddress:'',paymentTerms:'Due on receipt',bankName:'',payBillNumber:'',accountNumber:'',taxRate:'0',lineItems:[{description:'',quantity:'1',unitPrice:''}]});
  const [form,setForm]=useState(emptyForm);
  const [showForm,setShowForm]=useState(false);
@@ -535,7 +545,8 @@ function InvoicePage({invoices,loading,onSave,onUpdatePayment}){
  const subtotalCents=form.lineItems.reduce((sum,item)=>sum+Math.round((Number(item.quantity)||0)*(Number(item.unitPrice)||0)*100),0);
  const taxCents=Math.round(subtotalCents*(Number(form.taxRate)||0)/100);
  const searchTerm=search.trim().toLowerCase();
- const visibleInvoices=invoices.filter(invoice=>!searchTerm||[invoice.invoiceNumber,invoice.paymentStatus,invoice.invoiceDate,invoice.clientName,invoice.clientContact,invoice.clientEmail,invoice.billingAddress,invoice.bankName,invoice.payBillNumber,invoice.accountNumber,invoice.total,fmtKes(invoice.total),invoice.createdBy].some(value=>String(value??'').toLowerCase().includes(searchTerm)));
+ const departmentInvoices=invoices.filter(invoice=>department==='AC' ? invoice.department==='AC' : invoice.department!=='AC');
+ const visibleInvoices=departmentInvoices.filter(invoice=>!searchTerm||[invoice.invoiceNumber,invoice.paymentStatus,invoice.invoiceDate,invoice.clientName,invoice.clientContact,invoice.clientEmail,invoice.billingAddress,invoice.bankName,invoice.payBillNumber,invoice.accountNumber,invoice.total,fmtKes(invoice.total),invoice.createdBy].some(value=>String(value??'').toLowerCase().includes(searchTerm)));
  const change=(field,value)=>setForm(current=>({...current,[field]:value}));
  const updateLine=(index,field,value)=>setForm(current=>({...current,lineItems:current.lineItems.map((item,itemIndex)=>itemIndex===index?{...item,[field]:value}:item)}));
  const addLine=()=>setForm(current=>({...current,lineItems:[...current.lineItems,{description:'',quantity:'1',unitPrice:''}]}));
@@ -574,6 +585,7 @@ function InvoicePage({invoices,loading,onSave,onUpdatePayment}){
   setBusy(true);
   try{
    const saved=await onSave({
+    department,
     paymentStatus:form.paymentStatus,
     invoiceDate:form.invoiceDate,
     dueDate:form.dueDate,
@@ -593,10 +605,10 @@ function InvoicePage({invoices,loading,onSave,onUpdatePayment}){
   }finally{setBusy(false);}
  };
  return <div className="data-register invoice-page">
-  <div className="page-intro"><div><p className="eyebrow">CLIENT BILLING</p><h1>Invoices</h1><p className="muted">Create, view, and print client invoices.</p></div><button type="button" className="primary" onClick={()=>setShowForm(true)}><Plus size={17}/> Create invoice</button></div>
+  <div className="page-intro"><div><p className="eyebrow">{department==='AC'?'AC CLIENT BILLING':'CLIENT BILLING'}</p><h1>Invoices</h1><p className="muted">{department==='AC'?'Create, view, and print AC client invoices.':'Create, view, and print client invoices.'}</p></div><button type="button" className="primary" onClick={()=>setShowForm(true)}><Plus size={17}/> Create invoice</button></div>
   <div className="panel table-panel data-table">
-   <div className="table-toolbar"><label className="search-box"><Search size={16}/><input type="search" aria-label="Search invoices" placeholder="Search invoice number, client, contact, amount…" value={search} onChange={event=>setSearch(event.target.value)}/></label><span className="muted">{visibleInvoices.length} of {invoices.length} invoices</span></div>
-   {loading?<div className="empty">Loading invoices…</div>:invoices.length===0?<Empty text="No invoices have been created yet."/>:visibleInvoices.length===0?<Empty text="No invoices match your search."/>:
+   <div className="table-toolbar"><label className="search-box"><Search size={16}/><input type="search" aria-label="Search invoices" placeholder="Search invoice number, client, contact, amount…" value={search} onChange={event=>setSearch(event.target.value)}/></label><span className="muted">{visibleInvoices.length} of {departmentInvoices.length} invoices</span></div>
+   {loading?<div className="empty">Loading invoices…</div>:departmentInvoices.length===0?<Empty text={department==='AC'?'No AC invoices have been created yet.':'No invoices have been created yet.'}/>:visibleInvoices.length===0?<Empty text="No invoices match your search."/>:
     <div className="table-scroll"><table className="invoice-register-table"><thead><tr><th>Invoice number</th><th>Invoice date</th><th>Client</th><th>Contact</th><th>Total</th><th>Payment confirmation</th><th>Created by</th></tr></thead><tbody>
      {visibleInvoices.map(invoice=><tr key={invoice.id} className="invoice-register-row" tabIndex={0} aria-label={`View invoice ${invoice.invoiceNumber}`} onClick={()=>setViewingInvoice(invoice)} onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();setViewingInvoice(invoice);}}}>
       <td><strong className="job-number">{invoice.invoiceNumber}</strong></td><td>{fmt(invoice.invoiceDate)}</td><td>{invoice.clientName}</td><td>{invoice.clientContact}</td><td><strong>{fmtKes(invoice.total)}</strong></td>
@@ -604,7 +616,7 @@ function InvoicePage({invoices,loading,onSave,onUpdatePayment}){
       <td>{invoice.createdBy||'—'}</td>
      </tr>)}
     </tbody></table></div>}
-   <div className="table-foot">Showing {visibleInvoices.length} of {invoices.length} invoices. Select a row to view or print. <span>Amounts in KES</span></div>
+   <div className="table-foot">Showing {visibleInvoices.length} of {departmentInvoices.length} invoices. Select a row to view or print. <span>Amounts in KES</span></div>
   </div>
   {paymentConfirmation&&<Overlay title="Confirm payment received" className="invoice-payment-confirmation" onClose={()=>setPaymentConfirmation(null)}>
    <p className="muted">Confirm that payment has been received for this invoice.</p>
@@ -1429,6 +1441,95 @@ function LocationField({locations,value,onChange}){
     </div>
    </div>}
   </div>
+ </div>;
+}
+
+function ACTeamPage({surveys,loading,invoices,invoicesLoading,onSaveSurvey,onDeleteSurvey,onSaveInvoice,onUpdateInvoicePayment}){
+ const emptyForm=()=>({clientName:'',clientContact:'',clientEmail:'',siteLocation:'',surveyDate:today(),surveyTime:new Date().toTimeString().slice(0,5),visitDate:'',visitTime:'',acType:'Split',capacity:'',units:'1',surveyNotes:'',requirements:'',status:'Pending Survey'});
+ const [section,setSection]=useState('overview');
+ const [form,setForm]=useState(emptyForm);
+ const [editingId,setEditingId]=useState(null);
+ const [showForm,setShowForm]=useState(false);
+ const [search,setSearch]=useState('');
+ const [busy,setBusy]=useState(false);
+ const change=(field,value)=>setForm(current=>({...current,[field]:value}));
+ const closeForm=()=>{setShowForm(false);setEditingId(null);setForm(emptyForm());};
+ const edit=survey=>{
+  setEditingId(survey.id);
+  setForm({clientName:survey.clientName||'',clientContact:survey.clientContact||'',clientEmail:survey.clientEmail||'',siteLocation:survey.siteLocation||'',surveyDate:survey.surveyDate||today(),surveyTime:survey.surveyTime||currentTime(),visitDate:survey.visitDate||'',visitTime:survey.visitTime||'',acType:survey.acType||'Split',capacity:survey.capacity||'',units:String(survey.units||1),surveyNotes:survey.surveyNotes||'',requirements:survey.requirements||'',status:survey.status||'Pending Survey'});
+  setShowForm(true);
+ };
+ const submit=async(event)=>{
+  event.preventDefault();
+  setBusy(true);
+  const saved=await onSaveSurvey({...form,clientName:form.clientName.trim(),clientContact:form.clientContact.trim(),clientEmail:form.clientEmail.trim(),siteLocation:form.siteLocation.trim(),capacity:form.capacity.trim(),units:Number(form.units),surveyNotes:form.surveyNotes.trim(),requirements:form.requirements.trim()},editingId);
+  if(saved)closeForm();
+  setBusy(false);
+ };
+ const term=search.trim().toLowerCase();
+ const filtered=[...surveys].filter(survey=>!term||[survey.clientName,survey.clientContact,survey.siteLocation,survey.surveyDate,survey.visitDate,survey.acType,survey.capacity,survey.status].some(value=>String(value??'').toLowerCase().includes(term))).sort((a,b)=>`${b.surveyDate}T${b.surveyTime}`.localeCompare(`${a.surveyDate}T${a.surveyTime}`));
+ const scheduled=surveys.filter(survey=>survey.visitDate);
+ const acInvoices=invoices.filter(invoice=>invoice.department==='AC');
+ const paidInvoices=acInvoices.filter(invoice=>invoice.paymentStatus==='Already Paid');
+ const pendingInvoices=acInvoices.filter(invoice=>invoice.paymentStatus!=='Already Paid');
+ const statusBadge=status=>{
+  const className=status==='Completed'?'ready':status==='Cancelled'?'pending':'pending';
+  return <span className={`badge ${className}`}>{status}</span>;
+ };
+ return <div className="ac-team-page data-register">
+  <div className="page-intro">
+   <div><p className="eyebrow">SPECIALIST WORKSPACE</p><h1>AC Team</h1><p className="muted">Site surveys, visit dates, and AC client invoices.</p></div>
+   {section==='surveys'&&<button type="button" className="primary" onClick={()=>setShowForm(true)}><Plus size={17}/> Add survey record</button>}
+  </div>
+  <div className="segmented ac-team-tabs" role="group" aria-label="AC team sections">
+   <button type="button" className={section==='overview'?'selected':''} aria-pressed={section==='overview'} onClick={()=>setSection('overview')}>Overview</button>
+   <button type="button" className={section==='surveys'?'selected':''} aria-pressed={section==='surveys'} onClick={()=>setSection('surveys')}>Survey records</button>
+   <button type="button" className={section==='schedule'?'selected':''} aria-pressed={section==='schedule'} onClick={()=>setSection('schedule')}>Program dates</button>
+   <button type="button" className={section==='invoices'?'selected':''} aria-pressed={section==='invoices'} onClick={()=>setSection('invoices')}>Invoices</button>
+  </div>
+  {section==='overview'&&<>
+   <div className="stats-grid ac-team-summary">
+    <Stat title="Survey records" value={loading?'…':surveys.length} note={`${surveys.filter(survey=>survey.status==='Pending Survey').length} pending surveys`} icon={ClipboardList} tone="navy"/>
+    <Stat title="Site visits programmed" value={loading?'…':scheduled.length} note={`${surveys.filter(survey=>survey.status==='Visit Scheduled').length} marked visit scheduled`} icon={CalendarDays} tone="green"/>
+    <Stat title="AC invoices" value={invoicesLoading?'…':acInvoices.length} note={`${pendingInvoices.length} pending · ${paidInvoices.length} paid`} icon={FileText} tone="amber"/>
+   </div>
+   <div className="ac-team-links">
+    <section className="panel ac-team-link-card"><div><h2>Survey data records</h2><p>Record client details, site information, AC requirements, and survey findings.</p></div><button type="button" className="secondary" onClick={()=>setSection('surveys')}>Open records</button></section>
+    <section className="panel ac-team-link-card"><div><h2>Program dates</h2><p>Review survey and site-visit dates for every AC project.</p></div><button type="button" className="secondary" onClick={()=>setSection('schedule')}>View schedule</button></section>
+    <section className="panel ac-team-link-card"><div><h2>Client invoices</h2><p>Create and print invoices specifically for AC work.</p></div><button type="button" className="secondary" onClick={()=>setSection('invoices')}>Open invoices</button></section>
+   </div>
+  </>}
+  {(section==='surveys'||section==='schedule')&&<>
+   <div className="panel table-panel data-table">
+    <div className="table-toolbar"><label className="search-box"><Search size={16}/><input type="search" aria-label="Search AC surveys" placeholder="Search client, location, AC type, status…" value={search} onChange={event=>setSearch(event.target.value)}/></label><span className="muted">{section==='schedule'?`${scheduled.length} programmed visits`:`${filtered.length} survey records`}</span></div>
+    {loading?<div className="empty">Loading AC surveys…</div>:(section==='schedule'?scheduled:filtered).length===0?<Empty text={section==='schedule'?'No site visits have been programmed yet.':'No AC survey records yet.'}/>:
+     <div className="table-scroll"><table className="ac-survey-table"><thead><tr><th>Client / contact</th><th>Site location</th><th>AC details</th><th>Survey date</th><th>Site visit</th><th>Status</th><th>Actions</th></tr></thead><tbody>
+      {[...(section==='schedule'?scheduled:filtered)].sort((a,b)=>`${a.visitDate||a.surveyDate}T${a.visitTime||a.surveyTime}`.localeCompare(`${b.visitDate||b.surveyDate}T${b.visitTime||b.surveyTime}`)).map(survey=><tr key={survey.id}><td><strong>{survey.clientName}</strong><span className="table-subtext">{survey.clientContact}</span></td><td>{survey.siteLocation}</td><td><strong>{survey.acType}</strong>{survey.capacity&&<span className="table-subtext">{survey.capacity}</span>}<span className="table-subtext">{survey.units||1} unit(s)</span></td><td>{fmt(survey.surveyDate)}<span className="table-subtext">{survey.surveyTime}</span></td><td>{survey.visitDate?fmt(survey.visitDate):'Not set'}<span className="table-subtext">{survey.visitTime||'Time not set'}</span></td><td>{statusBadge(survey.status)}</td><td><div className="action-buttons"><button className="icon-btn" title="Edit survey" onClick={()=>edit(survey)}><Settings size={16}/></button><button className="icon-btn danger" title="Delete survey" onClick={()=>onDeleteSurvey(survey.id)}><Trash2 size={16}/></button></div></td></tr>)}
+     </tbody></table></div>}
+   </div>
+  </>}
+  {section==='invoices'&&<InvoicePage invoices={invoices} loading={invoicesLoading} onSave={onSaveInvoice} onUpdatePayment={onUpdateInvoicePayment} department="AC"/>}
+  {showForm&&<Overlay title={editingId?'Edit AC survey record':'Add AC survey record'} className="ac-survey-form-overlay" onClose={closeForm}>
+   <form className="panel data-form" onSubmit={submit}>
+    <div className="data-form-grid">
+     <Field label="Client name *"><input required maxLength="120" value={form.clientName} onChange={event=>change('clientName',event.target.value)} placeholder="Client or company name"/></Field>
+     <Field label="Client contact *"><input required maxLength="40" value={form.clientContact} onChange={event=>change('clientContact',event.target.value)} placeholder="+254…"/></Field>
+     <Field label="Client email"><input type="email" maxLength="160" value={form.clientEmail} onChange={event=>change('clientEmail',event.target.value)}/></Field>
+     <Field label="AC type *"><select required value={form.acType} onChange={event=>change('acType',event.target.value)}>{['Split','Cassette','Ducted','VRF','Window','Portable','Other'].map(type=><option key={type}>{type}</option>)}</select></Field>
+     <Field label="Site location *" wide><textarea required maxLength="300" rows="2" value={form.siteLocation} onChange={event=>change('siteLocation',event.target.value)} placeholder="Building, room, address or landmark"/></Field>
+     <Field label="Survey date *"><input type="date" required value={form.surveyDate} onChange={event=>change('surveyDate',event.target.value)}/></Field>
+     <Field label="Survey time *"><input type="time" required value={form.surveyTime} onChange={event=>change('surveyTime',event.target.value)}/></Field>
+     <Field label="Programmed visit date"><input type="date" value={form.visitDate} onChange={event=>change('visitDate',event.target.value)}/></Field>
+     <Field label="Programmed visit time"><input type="time" value={form.visitTime} onChange={event=>change('visitTime',event.target.value)}/></Field>
+     <Field label="Capacity"><input maxLength="80" value={form.capacity} onChange={event=>change('capacity',event.target.value)} placeholder="e.g. 1.5 HP / 12,000 BTU"/></Field>
+     <Field label="Number of units *"><input type="number" required min="1" step="1" value={form.units} onChange={event=>change('units',event.target.value)}/></Field>
+     <Field label="Status *"><select required value={form.status} onChange={event=>change('status',event.target.value)}>{['Pending Survey','Survey Done','Visit Scheduled','Completed','Cancelled'].map(status=><option key={status}>{status}</option>)}</select></Field>
+     <Field label="Survey notes" wide><textarea maxLength="1000" rows="3" value={form.surveyNotes} onChange={event=>change('surveyNotes',event.target.value)} placeholder="Measurements, conditions, findings…"/></Field>
+     <Field label="Client requirements" wide><textarea maxLength="1000" rows="3" value={form.requirements} onChange={event=>change('requirements',event.target.value)} placeholder="Units, cooling area, accessories, or special requirements…"/></Field>
+    </div>
+    <div className="form-actions"><button type="button" className="secondary" onClick={closeForm}>Cancel</button><button type="submit" className="primary" disabled={busy}>{busy?'Saving…':editingId?'Save changes':'Save survey record'}</button></div>
+   </form>
+  </Overlay>}
  </div>;
 }
 

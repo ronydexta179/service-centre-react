@@ -171,6 +171,27 @@ const callSchema = new mongoose.Schema({
 
 const CallRecord = mongoose.model('CallRecord', callSchema);
 
+const acSurveySchema = new mongoose.Schema({
+  clientName: { type: String, required: true, trim: true, maxlength: 120 },
+  clientContact: { type: String, required: true, trim: true, maxlength: 40 },
+  clientEmail: { type: String, default: '', trim: true, lowercase: true, maxlength: 160 },
+  siteLocation: { type: String, required: true, trim: true, maxlength: 300 },
+  surveyDate: { type: String, required: true, match: /^\d{4}-\d{2}-\d{2}$/ },
+  surveyTime: { type: String, required: true, match: /^(?:[01]\d|2[0-3]):[0-5]\d$/ },
+  visitDate: { type: String, default: '', match: /^$|^\d{4}-\d{2}-\d{2}$/ },
+  visitTime: { type: String, default: '', match: /^$|^(?:[01]\d|2[0-3]):[0-5]\d$/ },
+  acType: { type: String, enum: ['Split', 'Cassette', 'Ducted', 'VRF', 'Window', 'Portable', 'Other'], default: 'Split' },
+  capacity: { type: String, default: '', trim: true, maxlength: 80 },
+  units: { type: Number, default: 1, min: 1 },
+  surveyNotes: { type: String, default: '', trim: true, maxlength: 1000 },
+  requirements: { type: String, default: '', trim: true, maxlength: 1000 },
+  status: { type: String, enum: ['Pending Survey', 'Survey Done', 'Visit Scheduled', 'Completed', 'Cancelled'], default: 'Pending Survey' },
+  createdBy: { type: String, default: '', trim: true },
+  updatedBy: { type: String, default: '', trim: true },
+}, { timestamps: true, versionKey: false });
+
+const AcSurvey = mongoose.model('AcSurvey', acSurveySchema);
+
 const receiveNoteSchema = new mongoose.Schema({
   location: { type: String, required: true, trim: true },
   deliveryDate: { type: String, required: true, match: /^\d{4}-\d{2}-\d{2}$/ },
@@ -190,6 +211,7 @@ const invoiceLineSchema = new mongoose.Schema({
 }, { _id: false });
 
 const invoiceSchema = new mongoose.Schema({
+  department: { type: String, enum: ['General', 'AC'], default: 'General' },
   invoiceNumber: { type: String, required: true, unique: true, trim: true },
   paymentStatus: { type: String, enum: ['Pending Payment', 'Already Paid'], default: 'Pending Payment' },
   invoiceDate: { type: String, required: true, match: /^\d{4}-\d{2}-\d{2}$/ },
@@ -662,6 +684,9 @@ registerCrudRoutes('/api/appliances', HomeAppliance, ['date', 'item', 'model', '
 registerCrudRoutes('/api/calls', CallRecord, ['callerName', 'recordedDate', 'recordedTime', 'issue', 'status'], 'calls:changed', 'Call', {
   backupEntityType: 'call',
 });
+registerCrudRoutes('/api/ac-surveys', AcSurvey, ['clientName', 'clientContact', 'clientEmail', 'siteLocation', 'surveyDate', 'surveyTime', 'visitDate', 'visitTime', 'acType', 'capacity', 'units', 'surveyNotes', 'requirements', 'status'], 'ac-surveys:changed', 'AC survey', {
+  backupEntityType: 'acSurvey',
+});
 registerCrudRoutes('/api/receive-notes', ReceiveNote, ['location', 'deliveryDate', 'item', 'model', 'serial'], 'receive-notes:changed', 'Delivery note', {
   backupEntityType: 'receiveNote',
 });
@@ -718,7 +743,7 @@ registerCrudRoutes('/api/store-repairs', StoreRepair, ['store', 'jobCardOrCustom
   },
   backupEntityType: 'storeRepair',
 });
-registerCrudRoutes('/api/invoices', Invoice, ['paymentStatus', 'invoiceDate', 'dueDate', 'clientName', 'clientContact', 'clientEmail', 'billingAddress', 'paymentTerms', 'bankName', 'payBillNumber', 'accountNumber', 'currency', 'taxRate', 'lineItems'], 'invoices:changed', 'Invoice', {
+registerCrudRoutes('/api/invoices', Invoice, ['department', 'paymentStatus', 'invoiceDate', 'dueDate', 'clientName', 'clientContact', 'clientEmail', 'billingAddress', 'paymentTerms', 'bankName', 'payBillNumber', 'accountNumber', 'currency', 'taxRate', 'lineItems'], 'invoices:changed', 'Invoice', {
   updateResource: async (id, changes, user) => {
     const invoice = await Invoice.findById(id);
     if (!invoice) return null;
@@ -785,6 +810,7 @@ async function start() {
     { entityType: 'pettyCashFundLoad', model: PettyCashFundLoad },
     { entityType: 'homeAppliance', model: HomeAppliance },
     { entityType: 'call', model: CallRecord },
+    { entityType: 'acSurvey', model: AcSurvey },
     { entityType: 'receiveNote', model: ReceiveNote },
     { entityType: 'storeRepair', model: StoreRepair },
     { entityType: 'invoice', model: Invoice },

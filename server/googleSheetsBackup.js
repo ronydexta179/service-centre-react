@@ -32,6 +32,11 @@ const sheetDefinitions = {
     columns: ['Mongo ID', 'Caller Name', 'Recorded Date', 'Recorded Time', 'Issue', 'Status'],
     values: (id, record) => [id, record.callerName, record.recordedDate, record.recordedTime, record.issue, record.status],
   },
+  acSurvey: {
+    title: 'AC Surveys',
+    columns: ['Mongo ID', 'Client Name', 'Client Contact', 'Client Email', 'Site Location', 'Survey Date', 'Survey Time', 'Visit Date', 'Visit Time', 'AC Type', 'Capacity', 'Units', 'Survey Notes', 'Requirements', 'Status'],
+    values: (id, record) => [id, record.clientName, record.clientContact, record.clientEmail, record.siteLocation, record.surveyDate, record.surveyTime, record.visitDate, record.visitTime, record.acType, record.capacity, record.units, record.surveyNotes, record.requirements, record.status],
+  },
   receiveNote: {
     title: 'Delivery Notes',
     columns: ['Mongo ID', 'Location', 'Date of Delivery', 'Item', 'Model', 'Serial'],
@@ -44,9 +49,10 @@ const sheetDefinitions = {
   },
   invoice: {
     title: 'Invoices',
-    columns: ['Mongo ID', 'Invoice Number', 'Invoice Date', 'Due Date', 'Client Name', 'Client Contact', 'Client Email', 'Billing Address', 'Payment Terms', 'Currency', 'Line Items', 'Subtotal', 'VAT Rate (%)', 'VAT Amount', 'Total', 'Bank', 'PayBill', 'Account', 'Payment Status'],
+    columns: ['Mongo ID', 'Department', 'Invoice Number', 'Invoice Date', 'Due Date', 'Client Name', 'Client Contact', 'Client Email', 'Billing Address', 'Payment Terms', 'Currency', 'Line Items', 'Subtotal', 'VAT Rate (%)', 'VAT Amount', 'Total', 'Bank', 'PayBill', 'Account', 'Payment Status'],
     values: (id, invoice) => [
       id,
+      invoice.department || 'General',
       invoice.invoiceNumber,
       invoice.invoiceDate,
       invoice.dueDate,
