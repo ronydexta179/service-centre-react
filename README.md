@@ -6,19 +6,19 @@ A React/Vite service-record system with Firebase Authentication, MongoDB persist
 - `client/` contains the React/Vite application.
 - `server/` contains the Express, Mongoose, Firebase Admin, and Socket.IO API.
 - The root workspace runs scripts for both folders.
-- Firebase Authentication handles email/password sign-in and password setup; General admins create accounts and assign roles.
+- Firebase Authentication handles email/password sign-in and account creation.
 - Firebase verifies login credentials, while the API exchanges the Firebase token for a signed JWT session stored in an HttpOnly cookie. API and Socket.IO requests verify this JWT, and sign-out clears the server session.
-- Each account has an administrator-assigned display name, recorded on created and updated records.
+- Each account has a display name entered during registration and login; this username is recorded on created and updated records.
 - The Express API verifies Firebase ID tokens with Firebase Admin before allowing record access.
 - MongoDB stores service records, petty cash entries, home appliance records, store repair items, and client invoices through Mongoose.
 - Google Sheets receives an automatic backup of created and updated MongoDB records. A MongoDB outbox retries failed sheet writes.
 - Socket.IO notifies signed-in clients to refresh after a record is created, changed, or deleted.
-- General admins and supervisors can access the existing service-record pages; only General admins can manage accounts. AC admins have a separate placeholder workspace and cannot access existing records or realtime notifications.
+- Every authenticated account currently has access to all service records. Restrict account creation and add authorization roles before storing real customer data.
 
 ## Setup
 Requirements: Node.js 20 or later, a MongoDB instance (local or Atlas), and a Firebase project.
 
-1. In Firebase Console, enable Email/Password and, if desired, Google under Authentication → Sign-in method, add the app's domain to authorized domains, and add a Web App. Configure Firebase's password reset email template and delivery so invited users can set their password. Google sign-in works only for an account assigned a role by an administrator.
+1. In Firebase Console, enable Email/Password and Google under Authentication → Sign-in method, add the app's domain to authorized domains, and add a Web App. Users can register or sign in with Google to save and display their Google profile photo.
 2. Copy `client/.env.example` to `client/.env` and add the Firebase Web App config values to the `VITE_FIREBASE_*` variables.
 3. Set `FIREBASE_PROJECT_ID` to the same Firebase project ID.
 4. Configure Firebase Admin credentials. For local development, create a service-account key in Firebase Console → Project settings → Service accounts, place it at `.credentials/firebase-admin.json`, and keep it private. Alternatively, configure Application Default Credentials and update `GOOGLE_APPLICATION_CREDENTIALS` as needed. In production, use the hosting provider's workload identity/managed credentials instead of a downloaded key.
@@ -47,19 +47,7 @@ npm run dev
 
 Open the Vite URL (usually http://localhost:5173). The API listens on port 3001 by default. `VITE_API_URL`, `API_PORT`, and `CLIENT_ORIGIN` can be changed in `.env` for a different setup.
 
-## Roles and first administrator
-
-The first General admin must already exist in Firebase Authentication. With the server's Firebase project and administrator credentials configured, run this once from the repository root, replacing the email with the intended existing account:
-
-```powershell
-node server\bootstrapAdmin.js admin@example.com
-```
-
-Verify that `FIREBASE_PROJECT_ID` and the credentials refer to the intended project before running the command. The command modifies the account's custom claims. The administrator can then sign in and open **Accounts** to create users by name, email and role. Firebase sends a password-reset link for the new user to set a password. The page shows separate account-created and email-requested confirmations; if sending fails, use **Resend setup email**. Email delivery and expiry are controlled by Firebase, so users should also check their spam folder.
-
-Existing accounts without a role cannot access the API. A General admin can assign them a role from **Accounts** after verifying their identity. A role change takes effect on subsequent API requests; users should sign in again to update their workspace. Accounts can be disabled in Firebase Authentication. General admins cannot change their own role through the app.
-
-The sign-in screen no longer offers registration. Firebase's public authentication API may still allow users to create Firebase identities when email/password sign-in is enabled; those identities have no application access unless a General admin explicitly assigns a role. Do not assign access to an existing identity without verifying its owner. Deploy the frontend and API together: older server versions do not enforce roles.
+Create the first account from the sign-in screen. For production, deploy the frontend and API separately or behind the same origin, configure CORS and environment variables, and disable public account registration if users should be invite-only.
 
 ## Netlify frontend deployment
 
