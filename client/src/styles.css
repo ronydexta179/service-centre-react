@@ -300,14 +300,10 @@
 .invoice-document-table{overflow:visible}
 .invoice-document table{min-width:0}
 .ac-invoice-document{font-size:11px}
-.ac-invoice-header{display:grid;grid-template-columns:1.25fr .75fr 1.25fr;align-items:center;border:1px solid #4f5a67;min-height:112px}
-.ac-invoice-brand,.ac-invoice-googa,.ac-invoice-header address{display:grid;align-content:center;height:112px;padding:10px 14px}
-.ac-invoice-brand{grid-template-rows:auto auto;justify-items:center;text-align:center;border-right:1px solid #4f5a67}
-.ac-invoice-hisense{color:#167c78;font:800 28px Manrope}
-.ac-invoice-brand span{font-size:10px;color:#56687a}
-.ac-invoice-googa{justify-items:start;border-right:1px solid #4f5a67}
-.ac-invoice-googa strong{font:900 28px Arial;color:#111}
-.ac-invoice-googa span{font-size:12px;color:#667789}
+.ac-invoice-header{display:grid;grid-template-columns:1.5fr 1fr;align-items:center;border:1px solid #4f5a67;min-height:112px}
+.ac-invoice-logo{width:calc(100% - 24px);max-height:82px;object-fit:contain;padding:10px 12px}
+.invoice-ac-logo{width:min(420px,100%);max-height:110px;object-fit:contain}
+.ac-invoice-header address{display:grid;align-content:center;height:112px;padding:10px 14px;border-left:1px solid #4f5a67}
 .ac-invoice-header address{gap:3px;font-style:normal;text-align:right;font-size:10px}
 .ac-invoice-meta{display:flex;justify-content:space-between;padding:8px 2px;border-bottom:1px solid #4f5a67}
 .ac-invoice-title{padding:5px;text-align:center;border:1px solid #4f5a67;border-top:0;font-weight:800;font-size:16px}

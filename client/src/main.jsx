@@ -656,7 +656,7 @@ function InvoicePage({invoices,loading,onSave,onUpdatePayment,department='Genera
   </Overlay>}
   {showForm&&<Overlay title={editingId?'Edit client invoice':'Create client invoice'} className="invoice-form-overlay" onClose={closeForm}>
    <form className="panel data-form invoice-form" onSubmit={submit}>
-    <div className="invoice-company-banner"><strong>{department==='AC'?'Hisense / GOOGA':'Hisense'}</strong><span>{department==='AC'?'The Official Distributor of Hisense in Kenya':'Under Googa Electronics Limited'}</span>{department!=='AC'&&<><span>Funzi Road Industrial Area, Nairobi</span><span>+25470011311</span></>}</div>
+    <div className="invoice-company-banner">{department==='AC'?<img className="invoice-ac-logo" src="/logo.jpeg" alt="Hisense and Googa Electronics"/>:<><strong>Hisense</strong><span>Under Googa Electronics Limited</span><span>Funzi Road Industrial Area, Nairobi</span><span>+25470011311</span></>}</div>
     <div className="data-form-grid">
      <Field label="Invoice date *"><input type="date" required value={form.invoiceDate} onChange={event=>change('invoiceDate',event.target.value)}/></Field>
      {department!=='AC'&&<Field label="Due date"><input type="date" value={form.dueDate} onChange={event=>change('dueDate',event.target.value)}/></Field>}
@@ -734,11 +734,7 @@ function InvoiceDocument({invoice}){
 function ACInvoiceDocument({invoice}) {
   return <article className="invoice-document ac-invoice-document">
    <header className="ac-invoice-header">
-    <div className="ac-invoice-brand">
-     <strong className="ac-invoice-hisense">Hisense</strong>
-     <span>The Official Distributor of Hisense in Kenya</span>
-    </div>
-    <div className="ac-invoice-googa"><strong>GOOGA</strong><span>ELECTRONICS LTD</span></div>
+    <img className="ac-invoice-logo" src="/logo.jpeg" alt="Hisense and Googa Electronics"/>
     <address><strong>GOOGA ELECTRONICS FUNZI RD,</strong><span>Nairobi</span><strong>P.O.BOX 16174-00610,</strong><strong>Servicemanager@googa.co.ke</strong></address>
    </header>
    <div className="ac-invoice-meta"><strong>CLIENT: <span>{invoice.clientName}</span></strong><strong>DATE: <span>{fmtAcDate(invoice.invoiceDate)}</span></strong></div>

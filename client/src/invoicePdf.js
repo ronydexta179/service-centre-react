@@ -109,14 +109,10 @@ export async function createInvoicePdf(invoice) {
     rectangle(margin, top, contentWidth, headerHeight, colors.white);
     page.drawRectangle({ x: margin, y: pageSize[1] - top - headerHeight, width: contentWidth, height: headerHeight, borderColor: colors.ink, borderWidth: 0.8 });
     if (logo) {
-      const logoWidth = 198;
+      const logoWidth = 210;
       const logoHeight = logoWidth * (logo.height / logo.width);
-      page.drawImage(logo, { x: margin + 8, y: pageSize[1] - top - 58, width: logoWidth, height: Math.min(logoHeight, 70) });
-    } else {
-      text('Hisense', margin + 10, top + 22, bold, 18, colors.teal);
+      page.drawImage(logo, { x: margin + 8, y: pageSize[1] - top - 82, width: logoWidth, height: Math.min(logoHeight, 68) });
     }
-    text('GOOGA ELECTRONICS LTD', margin + 220, top + 18, bold, 13);
-    text('ELECTRONICS LTD', margin + 220, top + 36, regular, 9);
     text('GOOGA ELECTRONICS FUNZI RD,', margin + 286, top + 13, bold, 8);
     text('Nairobi', margin + 286, top + 28, bold, 8);
     text('P.O.BOX 16174-00610,', margin + 286, top + 43, bold, 8);
