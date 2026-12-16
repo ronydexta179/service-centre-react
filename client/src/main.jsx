@@ -560,6 +560,12 @@ function InvoicePage({invoices,loading,onSave,onUpdatePayment,department='Genera
  const change=(field,value)=>setForm(current=>({...current,[field]:value}));
  const updateLine=(index,field,value)=>setForm(current=>({...current,lineItems:current.lineItems.map((item,itemIndex)=>itemIndex===index?{...item,[field]:value}:item)}));
  const addLine=()=>setForm(current=>({...current,lineItems:[...current.lineItems,{model:'',description:'',quantity:'1',unitPrice:''}]}));
+ const addDescription=index=>setForm(current=>{
+  const source=current.lineItems[index];
+  const lineItems=[...current.lineItems];
+  lineItems.splice(index+1,0,{model:source.model,description:'',quantity:'1',unitPrice:''});
+  return {...current,lineItems};
+ });
  const removeLine=index=>setForm(current=>({...current,lineItems:current.lineItems.filter((_,itemIndex)=>itemIndex!==index)}));
  const closeForm=()=>{setShowForm(false);setEditingId(null);setForm(emptyForm());};
  const editInvoice=invoice=>{
@@ -677,7 +683,7 @@ function InvoicePage({invoices,loading,onSave,onUpdatePayment,department='Genera
       <span>Invoice items *</span>
       <div className="invoice-line-list">{form.lineItems.map((item,index)=><div className={`invoice-line-row ${department==='AC'?'ac-invoice-line-row':''}`} key={index}>
        {department==='AC'&&<label>Model<input maxLength="120" value={item.model} onChange={event=>updateLine(index,'model',event.target.value)} placeholder="AC model"/></label>}
-       <label className="invoice-description-field">Description<input required maxLength="240" value={item.description} onChange={event=>updateLine(index,'description',event.target.value)} placeholder="Item or service"/></label>
+       <label className="invoice-description-field">Description<input required maxLength="240" value={item.description} onChange={event=>updateLine(index,'description',event.target.value)} placeholder="Item or service"/>{department==='AC'&&<button type="button" className="secondary ac-add-description" onClick={()=>addDescription(index)}><Plus size={13}/> Add description</button>}</label>
        <label>Quantity<input type="number" required min="0.01" step="0.01" value={item.quantity} onChange={event=>updateLine(index,'quantity',event.target.value)}/></label>
        <label>Unit price (KES)<input type="number" required min="0" step="0.01" value={item.unitPrice} onChange={event=>updateLine(index,'unitPrice',event.target.value)}/></label>
        <button type="button" className="icon-btn danger" title="Remove invoice item" aria-label="Remove invoice item" disabled={form.lineItems.length===1} onClick={()=>removeLine(index)}><Trash2 size={16}/></button>
