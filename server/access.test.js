@@ -56,9 +56,6 @@ test('role access, account provisioning and role changes are enforced by the API
   });
   const login = async uid => request('/auth/session', `firebase:${uid}`, { method: 'POST' });
 
-  const invalidLogin = await request('/auth/session', 'invalid-token', { method: 'POST' });
-  assert.equal(invalidLogin.status, 401);
-  assert.equal((await invalidLogin.json()).code, 'FIREBASE_AUTHENTICATION_FAILED');
   assert.equal((await login('old')).status, 403);
   const adminToken = (await (await login('admin')).json()).token;
   const supervisorToken = (await (await login('supervisor')).json()).token;

@@ -9,7 +9,7 @@ import { Server } from 'socket.io';
 import cookieParser from 'cookie-parser';
 import { createGoogleSheetsBackup } from './googleSheetsBackup.js';
 import { StoreRepair, StoreRepairCategory } from './storeRepair.js';
-import { firebaseAuth, firebaseCredentialConfigured, firebaseCredentialSource, firebaseProjectId } from './firebaseAdmin.js';
+import { firebaseAuth } from './firebaseAdmin.js';
 import { createAccessControl, registerAccountRoutes, requireRoles, sessionCookieName } from './access.js';
 
 const port = Number(process.env.PORT || process.env.API_PORT || 3001);
@@ -224,12 +224,7 @@ const pettyCashDeleteChallengeTtl = 5 * 60 * 1000;
 app.use(cors({ origin: corsOrigin, credentials: true }));
 app.use(express.json({ limit: '32kb' }));
 app.use(cookieParser());
-app.get('/health', (_req, res) => res.json({
-  status: 'ok',
-  firebaseProjectId,
-  firebaseAdminConfigured: firebaseCredentialConfigured,
-  firebaseCredentialSource,
-}));
+app.get('/health', (_req, res) => res.json({ status: 'ok' }));
 
 app.post('/auth/session', access.session);
 
