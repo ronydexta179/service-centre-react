@@ -189,11 +189,15 @@ export async function createInvoicePdf(invoice) {
     ...(invoice.accountNumber ? [{ label: 'Account', value: invoice.accountNumber }] : []),
   ];
   const paymentCardGap = 16;
-  const paymentTermsWidth = paymentDetails.length ? 255 : contentWidth;
+  const paymentTermsWidth = paymentDetails.length ? 220 : contentWidth;
   const paymentDetailsWidth = paymentDetails.length ? contentWidth - paymentTermsWidth - paymentCardGap : 0;
   const termsLines = wrapText(invoice.paymentTerms, regular, 9, paymentTermsWidth - 28);
-  const detailLineCounts = paymentDetails.map(detail => wrapText(detail.value, regular, 9, paymentDetailsWidth - 76).length);
-  const paymentCardHeight = Math.max(78, 32 + Math.max(termsLines.length, ...detailLineCounts, 1) * 12);
+  const detailRows = paymentDetails.map(detail => {
+    const lineCount = wrapText(detail.value, regular, 9, paymentDetailsWidth - 76).length;
+    return { detail, height: Math.max(21, lineCount * 11 + 9) };
+  });
+  const detailsContentHeight = detailRows.reduce((height, row) => height + row.height, 0);
+  const paymentCardHeight = Math.max(78, 32 + Math.max(termsLines.length * 12, detailsContentHeight));
   const confirmationHeight = 108;
   if (top + paymentCardHeight + 22 + confirmationHeight > tableBottom) addPage(true);
   const paymentCardTop = top;
@@ -207,11 +211,10 @@ export async function createInvoicePdf(invoice) {
     page.drawRectangle({ x: detailsX, y: pageSize[1] - paymentCardTop - paymentCardHeight, width: paymentDetailsWidth, height: paymentCardHeight, borderColor: colors.grid, borderWidth: 1 });
     text('PAYMENT DETAILS', detailsX + 14, paymentCardTop + 12, bold, 8, colors.muted);
     let detailTop = paymentCardTop + 29;
-    paymentDetails.forEach(detail => {
+    detailRows.forEach(({ detail, height }) => {
       text(detail.label.toUpperCase(), detailsX + 14, detailTop, bold, 7, colors.muted);
       wrapped(detail.value, detailsX + 76, detailTop - 1, paymentDetailsWidth - 90, regular, 9, 11);
-      const detailHeight = wrapText(detail.value, regular, 9, paymentDetailsWidth - 90).length * 11;
-      detailTop += Math.max(21, detailHeight + 9);
+      detailTop += height;
     });
   }
   top += paymentCardHeight + 20;
