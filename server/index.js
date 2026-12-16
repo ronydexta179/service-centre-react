@@ -1,51 +1,27 @@
-import dotenv from 'dotenv';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { randomBytes } from 'node:crypto';
-import { applicationDefault, cert, getApp, getApps, initializeApp } from 'firebase-admin/app';
-import { getAuth } from 'firebase-admin/auth';
 import cors from 'cors';
 import express from 'express';
 import mongoose from 'mongoose';
 import { createServer } from 'node:http';
 import { Server } from 'socket.io';
 import cookieParser from 'cookie-parser';
-import jwt from 'jsonwebtoken';
 import { createGoogleSheetsBackup } from './googleSheetsBackup.js';
 import { StoreRepair, StoreRepairCategory } from './storeRepair.js';
-
-dotenv.config({ path: new URL('.env', import.meta.url) });
+import { firebaseAuth } from './firebaseAdmin.js';
+import { createAccessControl, registerAccountRoutes, requireRoles, sessionCookieName } from './access.js';
 
 const port = Number(process.env.PORT || process.env.API_PORT || 3001);
 const origins = process.env.CLIENT_ORIGIN
   ? process.env.CLIENT_ORIGIN.split(',').map((origin) => origin.trim()).filter(Boolean)
   : (process.env.NODE_ENV === 'production' ? null : ['http://localhost:5173']);
-const serviceAccountPath = process.env.FIREBASE_SERVICE_ACCOUNT_PATH || process.env.GOOGLE_APPLICATION_CREDENTIALS;
-let credential = applicationDefault();
-if (process.env.FIREBASE_SERVICE_ACCOUNT_JSON) {
-  credential = cert(JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_JSON));
-} else if (serviceAccountPath) {
-  const resolvedPath = resolve(process.cwd(), serviceAccountPath);
-  if (!existsSync(resolvedPath)) {
-    throw new Error(`Firebase service account file was not found: ${resolvedPath}`);
-  }
-  credential = cert(JSON.parse(readFileSync(resolvedPath, 'utf8')));
-}
-const firebaseApp = getApps().length
-  ? getApp()
-  : initializeApp({
-      credential,
-      projectId: process.env.FIREBASE_PROJECT_ID,
-    });
-const firebaseAuth = getAuth(firebaseApp);
 const jwtSecret = process.env.JWT_SECRET || (process.env.NODE_ENV === 'production'
   ? ''
   : randomBytes(48).toString('hex'));
 if (!jwtSecret) throw new Error('JWT_SECRET is required in production.');
 const jwtExpiresIn = process.env.JWT_EXPIRES_IN || '12h';
-const jwtIssuer = 'service-centre-api';
-const jwtAudience = 'service-centre-client';
-const sessionCookieName = 'service_centre_session';
+const access = createAccessControl(firebaseAuth, jwtSecret, jwtExpiresIn);
 
 const recordSchema = new mongoose.Schema({
   recordType: { type: String, enum: ['jobCard', 'gatePass'], default: 'jobCard' },
@@ -250,34 +226,7 @@ app.use(express.json({ limit: '32kb' }));
 app.use(cookieParser());
 app.get('/health', (_req, res) => res.json({ status: 'ok' }));
 
-app.post('/auth/session', async (req, res) => {
-  const match = req.headers.authorization?.match(/^Bearer (.+)$/);
-  if (!match) return res.status(401).json({ error: 'Firebase authentication required.' });
-  try {
-    const firebaseUser = await firebaseAuth.verifyIdToken(match[1]);
-    const token = jwt.sign({
-      uid: firebaseUser.uid,
-      email: firebaseUser.email || '',
-      name: firebaseUser.name || firebaseUser.email?.split('@')[0] || '',
-      auth_time: firebaseUser.auth_time,
-    }, jwtSecret, {
-      subject: firebaseUser.uid,
-      issuer: jwtIssuer,
-      audience: jwtAudience,
-      expiresIn: jwtExpiresIn,
-    });
-    res.cookie(sessionCookieName, token, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
-      maxAge: 12 * 60 * 60 * 1000,
-      path: '/',
-    });
-    res.json({ token, expiresIn: jwtExpiresIn });
-  } catch {
-    res.status(401).json({ error: 'Invalid or expired Firebase token.' });
-  }
-});
+app.post('/auth/session', access.session);
 
 app.post('/auth/logout', (_req, res) => {
   res.clearCookie(sessionCookieName, {
@@ -289,26 +238,8 @@ app.post('/auth/logout', (_req, res) => {
   res.status(204).end();
 });
 
-app.use('/api', async (req, res, next) => {
-  const match = req.headers.authorization?.match(/^Bearer (.+)$/);
-  const candidates = [
-    match?.[1],
-    req.cookies?.[sessionCookieName],
-  ].filter(Boolean);
-  if (!candidates.length) return res.status(401).json({ error: 'Authentication required.', code: 'AUTHENTICATION_REQUIRED' });
-  try {
-    for (const candidate of candidates) {
-      try {
-        req.user = jwt.verify(candidate, jwtSecret, { issuer: jwtIssuer, audience: jwtAudience });
-        return next();
-      } catch {}
-    }
-    req.user = await firebaseAuth.verifyIdToken(candidates[0]);
-    next();
-  } catch {
-    res.status(401).json({ error: 'Invalid or expired authentication token.', code: 'AUTHENTICATION_REQUIRED' });
-  }
-});
+app.use('/api', access.middleware);
+app.get('/api/me', (req, res) => res.json(req.user));
 
 io.use(async (socket, next) => {
   try {
@@ -316,11 +247,8 @@ io.use(async (socket, next) => {
     const cookieMatch = cookieHeader.match(new RegExp(`(?:^|;\\s*)${sessionCookieName}=([^;]+)`));
     const token = socket.handshake.auth?.token || (cookieMatch ? decodeURIComponent(cookieMatch[1]) : null);
     if (!token) throw new Error('Authentication required.');
-    try {
-      socket.data.user = jwt.verify(token, jwtSecret, { issuer: jwtIssuer, audience: jwtAudience });
-    } catch {
-      socket.data.user = await firebaseAuth.verifyIdToken(token);
-    }
+    socket.data.user = await access.authenticate(token);
+    if (!['general-admin', 'supervisor'].includes(socket.data.user.role)) throw new Error('Forbidden');
     next();
   } catch {
     next(new Error('Unauthorized'));
@@ -330,6 +258,9 @@ io.use(async (socket, next) => {
 function route(handler) {
   return (req, res, next) => Promise.resolve(handler(req, res, next)).catch(next);
 }
+
+registerAccountRoutes(app, firebaseAuth, io);
+app.use('/api', requireRoles('general-admin', 'supervisor'));
 
 function serialize(record) {
   return {

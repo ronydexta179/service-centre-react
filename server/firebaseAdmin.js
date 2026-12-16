@@ -1,0 +1,20 @@
+import dotenv from 'dotenv';
+import { existsSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { applicationDefault, cert, getApp, getApps, initializeApp } from 'firebase-admin/app';
+import { getAuth } from 'firebase-admin/auth';
+
+dotenv.config({ path: new URL('.env', import.meta.url) });
+
+const serviceAccountPath = process.env.FIREBASE_SERVICE_ACCOUNT_PATH || process.env.GOOGLE_APPLICATION_CREDENTIALS;
+let credential = applicationDefault();
+if (process.env.FIREBASE_SERVICE_ACCOUNT_JSON) {
+  credential = cert(JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_JSON));
+} else if (serviceAccountPath) {
+  const resolvedPath = resolve(process.cwd(), serviceAccountPath);
+  if (!existsSync(resolvedPath)) throw new Error(`Firebase service account file was not found: ${resolvedPath}`);
+  credential = cert(JSON.parse(readFileSync(resolvedPath, 'utf8')));
+}
+
+const app = getApps().length ? getApp() : initializeApp({ credential, projectId: process.env.FIREBASE_PROJECT_ID });
+export const firebaseAuth = getAuth(app);

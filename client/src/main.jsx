@@ -1,6 +1,6 @@
 import React, { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { EmailAuthProvider, GoogleAuthProvider, onAuthStateChanged, reauthenticateWithCredential, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, signInWithPopup, signOut, updateProfile } from 'firebase/auth';
+import { EmailAuthProvider, GoogleAuthProvider, onAuthStateChanged, reauthenticateWithCredential, signInWithEmailAndPassword, sendPasswordResetEmail, signInWithPopup, signOut, updateProfile } from 'firebase/auth';
 import { Activity, Archive, BarChart3, Bell, CalendarDays, Camera, Check, ChevronDown, ClipboardList, Clock3, Download, Eye, EyeOff, FilePlus2, FileText, Filter, LayoutDashboard, LogOut, Menu, Package, Phone, Plus, Search, Settings, ShieldCheck, Trash2, Wallet, Wrench, X } from 'lucide-react';
 import { auth, firebaseConfigured } from './firebase';
 import { apiRequest, clearSession, connectRealtime, createSession } from './api';
@@ -27,6 +27,7 @@ function BulkRecordTools(props) {
 const STATUSES = ['Pending', 'Ready', 'Waiting-Spare', 'Collected', 'Replaced with new'];
 const APPLIANCE_STATUSES = ['Pending', 'Ready', 'Waiting-Spare'];
 const READY_TYPES = ['Pending Collection', 'Collected'];
+const ROLE_LABELS = { 'ac-admin':'AC admin', supervisor:'Supervisor', 'general-admin':'General admin' };
 const nav = [
   { id:'dashboard', label:'Dashboard', icon:LayoutDashboard },
   { id:'new', label:'Register a record', icon:FilePlus2 },
@@ -58,9 +59,8 @@ const summarizeJobStatuses = (jobs) => ({
  replaced:jobs.filter(job=>job.status==='Replaced with new').length,
 });
 
-function AuthScreen(){
+function AuthScreen({sessionError}){
   const [mode,setMode]=useState('login');
-  const [name,setName]=useState('');
   const [email,setEmail]=useState('');
   const [password,setPassword]=useState('');
   const [showPassword,setShowPassword]=useState(false);
@@ -74,18 +74,11 @@ function AuthScreen(){
     setBusy(true);
     clearFeedback();
     try{
-      if(!isReset&&!name.trim())throw new Error('Please enter your name.');
       if(isReset){
         await sendPasswordResetEmail(auth,email);
         setMessage('Password reset email sent. Check your inbox for the reset link.');
-      }else if(mode==='login'){
-        const {user}=await signInWithEmailAndPassword(auth,email,password);
-        await updateProfile(user,{displayName:name.trim()});
-        await user.getIdToken(true);
       }else{
-        const {user}=await createUserWithEmailAndPassword(auth,email,password);
-        await updateProfile(user,{displayName:name.trim()});
-        await user.getIdToken(true);
+        await signInWithEmailAndPassword(auth,email,password);
       }
     }catch(err){
       setError(err.message.replace('Firebase: ',''));
@@ -113,23 +106,23 @@ function AuthScreen(){
   return <div className="auth-wrap"><div className="auth-card">
     <div className="brand-mark"><Wrench size={22}/></div>
     <p className="eyebrow">SERVICE CENTRE MANAGEMENT</p>
-    <h1>{isReset?'Reset your password':mode==='login'?'Welcome back':'Create your account'}</h1>
-    <p className="muted">{isReset?'Enter your account email and we’ll send you a password reset link.':'Sign in to manage service records and reports.'}</p>
+    <h1>{isReset?'Reset your password':'Welcome back'}</h1>
+    <p className="muted">{isReset?'Enter your account email and we’ll send you a password reset link.':'Sign in with the account created by your administrator.'}</p>
     <form onSubmit={submit} className="stack">
-      {!isReset&&<label>Name<input type="text" required maxLength="80" autoComplete="name" value={name} onChange={event=>setName(event.target.value)} placeholder="Your name"/></label>}
       <label>Email address<input type="email" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="name@company.com" autoComplete="email"/></label>
-      {!isReset&&<label>Password<div className="password-input"><input type={showPassword?'text':'password'} minLength="6" required value={password} onChange={e=>setPassword(e.target.value)} placeholder="At least 6 characters" autoComplete={mode==='login'?'current-password':'new-password'}/><button type="button" className="password-toggle" onClick={()=>setShowPassword(value=>!value)} aria-label={showPassword?'Hide password':'Show password'} aria-pressed={showPassword}><span>{showPassword?'Hide':'Show'}</span>{showPassword?<EyeOff size={16}/>:<Eye size={16}/>}</button></div></label>}
+      {!isReset&&<label>Password<div className="password-input"><input type={showPassword?'text':'password'} minLength="6" required value={password} onChange={e=>setPassword(e.target.value)} placeholder="At least 6 characters" autoComplete="current-password"/><button type="button" className="password-toggle" onClick={()=>setShowPassword(value=>!value)} aria-label={showPassword?'Hide password':'Show password'} aria-pressed={showPassword}><span>{showPassword?'Hide':'Show'}</span>{showPassword?<EyeOff size={16}/>:<Eye size={16}/>}</button></div></label>}
       {mode==='login'&&<div className="forgot-password"><button type="button" className="link" onClick={()=>changeMode('reset')}>Forgot password?</button></div>}
       {error&&<div className="error" role="alert">{error}</div>}
+      {sessionError&&!error&&<div className="error" role="alert">{sessionError}</div>}
       {message&&<div className="success" role="status">{message}</div>}
-      <button className="primary full" disabled={busy}>{busy?'Please wait…':isReset?'Send reset link':mode==='login'?'Sign in':'Create account'}</button>
+      <button className="primary full" disabled={busy}>{busy?'Please wait…':isReset?'Send reset link':'Sign in'}</button>
     </form>
     {isReset
       ? <p className="switch-auth"><button className="link" onClick={()=>changeMode('login')}>Back to sign in</button></p>
       : <>
         <div className="auth-divider"><span>or</span></div>
         <button type="button" className="google-auth-button" disabled={busy} onClick={continueWithGoogle}>{busy?'Please wait…':'Continue with Google'}</button>
-        <p className="switch-auth">{mode==='login'?"New to the system? ":'Already registered? '}<button className="link" onClick={()=>changeMode(mode==='login'?'signup':'login')}>{mode==='login'?'Create an account':'Sign in'}</button></p>
+        <p className="switch-auth">Need access? Contact a General admin.</p>
       </>}
     <p className="tiny muted">Your records are stored securely in MongoDB.</p>
   </div></div>
@@ -137,6 +130,8 @@ function AuthScreen(){
 
 function App(){
  const [user,setUser]=useState(null);
+ const [profile,setProfile]=useState(null);
+ const [sessionError,setSessionError]=useState('');
  const [authReady,setAuthReady]=useState(false);
  const [records,setRecords]=useState([]);
  const [itemTypes,setItemTypes]=useState([]);
@@ -166,19 +161,38 @@ function App(){
  const [deleteConfirmation,setDeleteConfirmation]=useState('');
  const deleteConfirmationResolver=useRef(null);
  const [editing,setEditing]=useState(null);
- useEffect(()=>{if(!auth){setAuthReady(true);return;}return onAuthStateChanged(auth,u=>{
-  if(u){
-   setUser(u);
-   createSession(u).catch(error=>console.error('Could not create the API session:',error));
-  }else{
+ useEffect(()=>{
+  if(!auth){setAuthReady(true);return;}
+  let generation=0;
+  const unsubscribe=onAuthStateChanged(auth,async u=>{
+   const current=++generation;
+   setAuthReady(false);
    setUser(null);
-   clearSession();
-  }
-  setAuthReady(true);
- });},[]);
+   setProfile(null);
+   if(u){
+    try{
+     await createSession(u);
+     const account=await apiRequest(u,'/api/me');
+     if(current!==generation)return;
+     setSessionError('');
+     setProfile(account);
+     setUser(u);
+    }catch(error){
+     if(current!==generation)return;
+     setSessionError(error.message);
+     await signOut(auth);
+     return;
+    }
+   }else{
+    await clearSession();
+   }
+   if(current===generation)setAuthReady(true);
+  });
+  return()=>{generation++;unsubscribe();};
+ },[]);
  useEffect(()=>{if(!mobileNav)return;const closeOnOutsideClick=(event)=>{if(!(event.target instanceof Element)||!event.target.closest('.sidebar.open, .mobile-menu'))setMobileNav(false);};const closeOnEscape=event=>{if(event.key==='Escape')setMobileNav(false);};document.addEventListener('pointerdown',closeOnOutsideClick);document.addEventListener('keydown',closeOnEscape);return()=>{document.removeEventListener('pointerdown',closeOnOutsideClick);document.removeEventListener('keydown',closeOnEscape);};},[mobileNav]);
  useEffect(()=>{
-  if(!user){setRecords([]);setItemTypes([]);deletingRecordIdsRef.current=new Set();setDeletingRecordIds(new Set());setPettyCashEntries([]);setPettyCashFundLoads([]);setAppliances([]);setStoreRepairs([]);setReceiveNotes([]);setCalls([]);setInvoices([]);setPettyCashLoading(false);setPettyCashFundLoadsLoading(false);setAppliancesLoading(false);setStoreRepairsLoading(false);setReceiveNotesLoading(false);setCallsLoading(false);setInvoicesLoading(false);setLoading(false);return;}
+  if(!user||profile?.role==='ac-admin'){setRecords([]);setItemTypes([]);deletingRecordIdsRef.current=new Set();setDeletingRecordIds(new Set());setPettyCashEntries([]);setPettyCashFundLoads([]);setAppliances([]);setStoreRepairs([]);setReceiveNotes([]);setCalls([]);setInvoices([]);setPettyCashLoading(false);setPettyCashFundLoadsLoading(false);setAppliancesLoading(false);setStoreRepairsLoading(false);setReceiveNotesLoading(false);setCallsLoading(false);setInvoicesLoading(false);setLoading(false);return;}
   let active=true;
   let socket;
   const sessionRefreshTimer=window.setInterval(async()=>{
@@ -246,7 +260,7 @@ function App(){
    socket.on('invoices:changed',loadInvoices);
   }).catch(e=>{console.error('Realtime connection failed:',e);});
   return()=>{active=false;window.clearInterval(sessionRefreshTimer);socket?.disconnect();};
- },[user]);
+ },[user,profile]);
  useEffect(()=>{if(!toast)return;const t=setTimeout(()=>setToast(null),3500);return()=>clearTimeout(t)},[toast]);
  const counts=useMemo(()=>{const jobs=records.filter(r=>r.recordType!=='gatePass');return {total:jobs.length,...summarizeJobStatuses(jobs)}},[records]);
  const notify=(message,type='success')=>setToast({message,type});
@@ -395,25 +409,31 @@ function App(){
  };
  if(!firebaseConfigured)return <div className="setup-screen"><div className="setup-card"><div className="brand-mark"><Wrench/></div><p className="eyebrow">INITIAL SETUP</p><h1>Connect your Firebase project</h1><p className="muted">The app is ready. Add your Firebase web app credentials to the <code>.env</code> file, then restart the development server.</p><ol><li>Open Firebase Console and create a project.</li><li>Add a Web App and copy its configuration.</li><li>Enable Email/Password and Google under Authentication → Sign-in method.</li><li>Configure MongoDB and Firebase Admin credentials for the API.</li><li>Copy <code>.env.example</code> to <code>.env</code> and fill in the values.</li></ol><p className="tiny muted">Full instructions are in README.md.</p></div></div>;
  if(!authReady)return <div className="loading-screen">Loading service centre…</div>;
- if(!user)return <AuthScreen/>;
- const active=nav.find(n=>n.id===page)?.label||'Dashboard';
+ if(!user)return <AuthScreen sessionError={sessionError}/>;
+ const role=profile.role;
+ const roleNav=role==='ac-admin'?[{id:'ac',label:'AC workspace',icon:Wrench}]:role==='general-admin'?[...nav,{id:'users',label:'Accounts',icon:ShieldCheck}]:nav;
+ const currentPage=role==='ac-admin'?'ac':page;
+ const active=roleNav.find(n=>n.id===currentPage)?.label||'Dashboard';
  const allRecordCount=records.length+pettyCashEntries.length+pettyCashFundLoads.length+appliances.length+receiveNotes.length+calls.length;
- return <div className="app-shell">
+ return <div className={`app-shell role-${role}`}>
   <aside id="workspace-navigation" className={`sidebar ${mobileNav?'open':''}`}>
    <div className="side-brand"><div className="brand-mark small"><Wrench size={18}/></div><div><strong>Service Centre</strong><span>RECORDS MANAGEMENT</span></div><button className="mobile-close" aria-label="Close navigation" onClick={()=>setMobileNav(false)}><X/></button></div>
    <div className="workspace-label">WORKSPACE</div>
-   <nav>{nav.map(item=>{
+   <nav>{roleNav.map(item=>{
     const Icon=item.icon;
     const navCount=item.id==='records'?allRecordCount:item.id==='finance'?pettyCashEntries.length+pettyCashFundLoads.length+invoices.length:item.id==='appliances'?appliances.length:item.id==='receiveNotes'?receiveNotes.length:item.id==='pendingCalls'?calls.filter(call=>call.status!=='Sorted').length:undefined;
-    return <button key={item.id} className={`nav-item ${page===item.id?'active':''}`} onClick={()=>{setPage(item.id);setEditing(null);setMobileNav(false)}}>
+    return <button key={item.id} className={`nav-item ${currentPage===item.id?'active':''}`} onClick={()=>{setPage(item.id);setEditing(null);setMobileNav(false)}}>
      <Icon size={18}/><span>{item.label}</span>{navCount!==undefined&&<span className="nav-count">{navCount}</span>}
     </button>;
    })}</nav>
-   <div className="sidebar-bottom"><div className="secure-note"><ShieldCheck size={16}/><span>Connected securely</span></div><div className="user-row"><div className="avatar">{user.photoURL?<img src={user.photoURL} alt=""/>:(user.displayName||user.email||'U')[0].toUpperCase()}</div><div className="user-info"><strong>{user.displayName||user.email}</strong><span>{user.email}</span></div><button className="icon-btn" title="Sign out" onClick={async()=>{await clearSession();await signOut(auth)}}><LogOut size={17}/></button></div></div>
+   <div className="sidebar-bottom"><div className="secure-note"><ShieldCheck size={16}/><span>{ROLE_LABELS[role]}</span></div><div className="user-row"><div className="avatar">{user.photoURL?<img src={user.photoURL} alt=""/>:(profile.name||user.email||'U')[0].toUpperCase()}</div><div className="user-info"><strong>{profile.name||user.email}</strong><span>{user.email}</span></div><button className="icon-btn" title="Sign out" onClick={async()=>{await clearSession();await signOut(auth)}}><LogOut size={17}/></button></div></div>
   </aside>
   <main className="main-area">
    <header className="topbar"><button className="mobile-menu icon-btn" aria-label="Open navigation" aria-controls="workspace-navigation" aria-expanded={mobileNav} onClick={()=>setMobileNav(true)}><Menu/></button><div><p className="breadcrumb">WORKSPACE <span>/</span> {active.toUpperCase()}</p><h2>{active}</h2></div><div className="top-actions"><div className="today-chip"><CalendarDays size={15}/>{formatDate(today())}</div><div className="top-avatar" title={user.displayName||user.email}>{user.photoURL?<img src={user.photoURL} alt=""/>:(user.displayName||user.email||'U')[0].toUpperCase()}</div></div></header>
    <div className="content">
+    {currentPage==='ac'&&<div className="panel role-placeholder"><div className="brand-mark"><Wrench size={22}/></div><p className="eyebrow">AC ADMIN WORKSPACE</p><h1>Welcome, {profile.name||'AC admin'}</h1><p className="muted">Your dedicated AC workspace will be available here when it is ready.</p></div>}
+    {currentPage==='users'&&role==='general-admin'&&<AccountsPage user={user}/>}
+    {role!=='ac-admin'&&<>
     {page==='dashboard'&&<Dashboard records={records} counts={counts} loading={loading} setPage={setPage} setSearch={setSearch} onEdit={r=>setEditing(r)}/>}
     {page==='new'&&<RecordForm initial={editing} itemTypes={itemTypes} onCreateItemType={createItemType} onDeleteItemType={deleteItemType} onSave={saveRecord} onCancel={()=>{setEditing(null);setPage('records')}}/>}
     {page==='records'&&<AllRecordsPage serviceRecords={records} serviceRecordCount={records.length} deletingRecordIds={deletingRecordIds} pettyCashEntries={pettyCashEntries} pettyCashFundLoads={pettyCashFundLoads} appliances={appliances} receiveNotes={receiveNotes} calls={calls} pettyCashLoading={pettyCashLoading} pettyCashFundLoadsLoading={pettyCashFundLoadsLoading} appliancesLoading={appliancesLoading} receiveNotesLoading={receiveNotesLoading} callsLoading={callsLoading} search={search} setSearch={setSearch} recordType={recordType} setRecordType={setRecordType} loading={loading} onEdit={record=>setEditing(record)} onDelete={removeRecord} onBulkSaveRecord={bulkSaveRecord} onBulkSaveAppliance={(data,id)=>bulkSaveResource('/api/appliances',data,id)} onBulkSaveDeliveryNote={(data,id)=>bulkSaveResource('/api/receive-notes',data,id)}/>}
@@ -425,6 +445,7 @@ function App(){
     {page==='pendingCalls'&&<CallsPage calls={calls} loading={callsLoading} view="pending" onSave={(call,id)=>saveResource('/api/calls','Call',call,id)} onDelete={id=>removeResource('/api/calls','Call',id)}/>}
     {page==='reports'&&<Reports records={records} appliances={appliances} invoices={invoices} pettyCashEntries={pettyCashEntries} pettyCashFundLoads={pettyCashFundLoads} receiveNotes={receiveNotes} calls={calls} loading={loading} appliancesLoading={appliancesLoading} invoicesLoading={invoicesLoading} pettyCashLoading={pettyCashLoading} fundLoadsLoading={pettyCashFundLoadsLoading} receiveNotesLoading={receiveNotesLoading} callsLoading={callsLoading}/>}
     {editing&&page!=='new'&&<RecordForm initial={editing} itemTypes={itemTypes} onCreateItemType={createItemType} onDeleteItemType={deleteItemType} onSave={saveRecord} onCancel={()=>setEditing(null)} overlay/>}
+    </>}
    </div>
   </main>
   {deleteConfirmation&&<Overlay title="Confirm deletion" className="delete-confirmation" onClose={()=>resolveDeleteConfirmation(false)}>
@@ -433,6 +454,84 @@ function App(){
   </Overlay>}
   {toast&&<div className={`toast toast-${toast.type}`} role="status" aria-live="polite">{toast.type==='success'?<Check size={16} aria-hidden="true"/>:toast.type==='warning'?<Activity size={16} aria-hidden="true"/>:<X size={16} aria-hidden="true"/>}{toast.message}</div>}
  </div>
+}
+function AccountsPage({user}){
+ const [accounts,setAccounts]=useState([]);
+ const [loading,setLoading]=useState(true);
+ const [busy,setBusy]=useState(false);
+ const [error,setError]=useState('');
+ const [message,setMessage]=useState('');
+ const [createdMessage,setCreatedMessage]=useState('');
+ const [form,setForm]=useState({name:'',email:'',role:'supervisor'});
+ const load=async()=>{
+  try{setAccounts(await apiRequest(user,'/api/users'));}
+  catch(err){setError(`Could not load accounts: ${err.message}`);}
+  finally{setLoading(false);}
+ };
+ useEffect(()=>{load();},[user]);
+ const sendInvitation=async(email)=>{
+  await sendPasswordResetEmail(auth,email);
+ };
+ const create=async(event)=>{
+  event.preventDefault();
+  setBusy(true);setError('');setMessage('');setCreatedMessage('');
+  try{
+   const account=await apiRequest(user,'/api/users',{method:'POST',body:form});
+   setAccounts(current=>[account,...current]);
+   setForm({name:'',email:'',role:'supervisor'});
+   setCreatedMessage(`Account created for ${account.name} (${account.email}).`);
+   try{
+    await sendInvitation(account.email);
+    setMessage(`Account created and password setup email sent to ${account.email}.`);
+   }catch(err){
+    setError(`Account created, but the password setup email could not be sent: ${err.message}. Use Resend setup email to retry.`);
+   }
+  }catch(err){setError(err.message);await load();}
+  finally{setBusy(false);}
+ };
+ const changeRole=async(account,role)=>{
+  setError('');setMessage('');
+  try{
+   const updated=await apiRequest(user,`/api/users/${encodeURIComponent(account.uid)}/role`,{method:'PUT',body:{role}});
+   setAccounts(current=>current.map(item=>item.uid===updated.uid?updated:item));
+   setMessage(`Role updated for ${updated.email||updated.name}. The user should sign in again.`);
+  }catch(err){setError(err.message);}
+ };
+ const resend=async(account)=>{
+  setError('');setMessage('');
+  try{await sendInvitation(account.email);setMessage(`Password setup email sent to ${account.email}.`);}
+  catch(err){setError(`Could not send password setup email: ${err.message}`);}
+ };
+ return <div className="accounts-page">
+  <div className="page-intro"><div><p className="eyebrow">GENERAL ADMIN</p><h1>Accounts and access</h1><p className="muted">Create accounts, send password setup links, and assign roles to existing users.</p></div></div>
+  {error&&<div className="error accounts-feedback" role="alert">{error}</div>}
+  {createdMessage&&<div className="success accounts-feedback" role="status">{createdMessage}</div>}
+  {message&&<div className="success accounts-feedback" role="status">{message}</div>}
+  <form className="panel account-create" onSubmit={create}>
+   <div><h3>Create an account</h3><p className="muted">The new user receives an email to set their own password.</p></div>
+   <div className="account-fields">
+    <label className="field">Name<input required maxLength="80" value={form.name} onChange={event=>setForm({...form,name:event.target.value})}/></label>
+    <label className="field">Email<input type="email" required maxLength="254" value={form.email} onChange={event=>setForm({...form,email:event.target.value})}/></label>
+    <label className="field">Role<select value={form.role} onChange={event=>setForm({...form,role:event.target.value})}>{Object.entries(ROLE_LABELS).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
+    <button className="primary" disabled={busy}>{busy?'Creating…':'Create and send email'}</button>
+   </div>
+  </form>
+  <div className="panel table-panel">
+   <div className="table-toolbar"><div><h3>Existing accounts</h3><p className="muted">Accounts without a role cannot access the app. Verify an existing account belongs to the intended person before assigning access.</p></div></div>
+   {loading?<div className="empty">Loading accounts…</div>:<div className="table-scroll"><table><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Actions</th></tr></thead><tbody>
+    {accounts.map(account=><AccountRow key={account.uid} account={account} currentUid={user.uid} onChangeRole={changeRole} onResend={resend}/>)}
+   </tbody></table></div>}
+  </div>
+ </div>;
+}
+function AccountRow({account,currentUid,onChangeRole,onResend}){
+ const [role,setRole]=useState(account.role);
+ useEffect(()=>setRole(account.role),[account.role]);
+ return <tr>
+  <td><strong>{account.name||'—'}</strong>{account.disabled&&<small>Disabled in Firebase</small>}</td><td>{account.email||'—'}</td>
+  <td><label className="field"><span className="sr-only">Role for {account.email||account.uid}</span><select value={role} disabled={account.uid===currentUid} onChange={event=>setRole(event.target.value)}><option value="" disabled>No access</option>{Object.entries(ROLE_LABELS).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label></td>
+  <td><div className="account-actions"><button type="button" className="secondary" disabled={!role||role===account.role||account.uid===currentUid} onClick={()=>onChangeRole(account,role)}>Save role</button>{account.email&&account.role&&<button type="button" className="secondary" onClick={()=>onResend(account)}>Resend setup email</button>}</div></td>
+ </tr>;
 }
 function FinancePage({entries,fundLoads,pettyCashLoading,fundLoadsLoading,invoices,invoicesLoading,onSaveEntry,onDeleteEntry,onCreateDeleteChallenge,onLoadFunds,onSaveInvoice,onUpdateInvoicePayment}){
  const [section,setSection]=useState('overview');
