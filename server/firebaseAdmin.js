@@ -10,29 +10,11 @@ const serviceAccountPath = process.env.FIREBASE_SERVICE_ACCOUNT_PATH || process.
 const projectId = process.env.FIREBASE_PROJECT_ID?.trim();
 let credential = applicationDefault();
 if (process.env.FIREBASE_SERVICE_ACCOUNT_JSON) {
-  let serviceAccount;
-  try {
-    serviceAccount = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_JSON);
-  } catch {
-    throw new Error('FIREBASE_SERVICE_ACCOUNT_JSON must contain valid JSON.');
-  }
-  if (serviceAccount.project_id && serviceAccount.project_id !== projectId) {
-    throw new Error(`Firebase Admin project ${serviceAccount.project_id} does not match FIREBASE_PROJECT_ID=${projectId}.`);
-  }
-  credential = cert(serviceAccount);
+  credential = cert(JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_JSON));
 } else if (serviceAccountPath) {
   const resolvedPath = resolve(process.cwd(), serviceAccountPath);
   if (!existsSync(resolvedPath)) throw new Error(`Firebase service account file was not found: ${resolvedPath}`);
-  let serviceAccount;
-  try {
-    serviceAccount = JSON.parse(readFileSync(resolvedPath, 'utf8'));
-  } catch {
-    throw new Error(`Firebase service account file at ${serviceAccountPath} does not contain valid JSON.`);
-  }
-  if (serviceAccount.project_id && serviceAccount.project_id !== projectId) {
-    throw new Error(`Firebase Admin project ${serviceAccount.project_id} does not match FIREBASE_PROJECT_ID=${projectId}.`);
-  }
-  credential = cert(serviceAccount);
+  credential = cert(JSON.parse(readFileSync(resolvedPath, 'utf8')));
 }
 
 if (!projectId) throw new Error('FIREBASE_PROJECT_ID is required.');

@@ -67,12 +67,6 @@ Netlify hosts the frontend; deploy the Express API separately. From the reposito
 
 `API_PORT` and `CLIENT_ORIGIN` are server settings and do not need to be set on Netlify. `netlify.toml` excludes these settings and `VITE_API_URL` from secret scanning to avoid false positives; it overrides the same setting in the Netlify UI. Never put credentials in these values. Keep secret scanning enabled for real secrets, and note that Vite embeds `VITE_*` values in the public frontend.
 
-## Render server deployment
-
-Use the repository root for the service. Configure Render with build command `npm install` and start command `npm run start`. Set `NODE_ENV=production`, `MONGODB_URI`, `FIREBASE_PROJECT_ID`, `JWT_SECRET`, and `FIREBASE_SERVICE_ACCOUNT_JSON` in the Render environment. Set `CLIENT_ORIGIN` to the frontend HTTPS origin or leave it unset for same-origin deployments.
-
-The `FIREBASE_SERVICE_ACCOUNT_JSON` value must be the complete service-account JSON, and its `project_id` must match `FIREBASE_PROJECT_ID`. Startup will report a specific configuration error if the JSON is malformed or the projects differ.
-
 ## Railway deployment
 
 Deploy this repository as a single Railway service. Railway provides `PORT` automatically.
