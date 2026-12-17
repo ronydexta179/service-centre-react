@@ -798,8 +798,8 @@ function ACInvoiceDocument({invoice}) {
    <section className="ac-invoice-payment-details">
      <h3>Payment details</h3>
      <div className="ac-invoice-payment-grid">
-      <div><strong>PAYBILL</strong><span>247247</span><strong>ACCOUNT</strong><span>113221</span><strong>GOOGA SERVICE</strong></div>
-      <div><strong>EQUITY BANK</strong><strong>ACCOUNT</strong><span>1290287994125</span><strong>GOOGA SERVICE</strong></div>
+       <div className="ac-payment-card"><span className="ac-payment-method">PAYBILL</span><p><strong>PayBill number</strong><b>247247</b></p><p><strong>Account number</strong><b>113221</b></p><span className="ac-payment-account">GOOGA SERVICE</span></div>
+       <div className="ac-payment-card"><span className="ac-payment-method">EQUITY BANK</span><p><strong>Account number</strong><b>1290287994125</b></p><span className="ac-payment-account">GOOGA SERVICE</span></div>
      </div>
    </section>
   </article>;

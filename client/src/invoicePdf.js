@@ -246,23 +246,33 @@ export async function createInvoicePdf(invoice) {
     });
 
     top += 10;
-    if (top + 72 > pageSize[1] - margin) {
+    if (top + 82 > pageSize[1] - margin) {
       addPage(true);
       top += 10;
     }
     const paymentTop = top;
-    const paymentHeight = 72;
+    const paymentHeight = 82;
     const paymentMiddle = margin + contentWidth / 2;
-    text('PAYMENT DETAILS', margin + 8, paymentTop + 8, bold, 9);
-    text('PAYBILL', margin + 8, paymentTop + 32, bold, 8);
-    text('247247', margin + 72, paymentTop + 32, regular, 8);
-    text('ACCOUNT', margin + 8, paymentTop + 48, bold, 8);
-    text('113221', margin + 72, paymentTop + 48, regular, 8);
-    text('GOOGA SERVICE', margin + 8, paymentTop + 62, bold, 8);
-    text('EQUITY BANK', paymentMiddle + 8, paymentTop + 32, bold, 8);
-    text('ACCOUNT', paymentMiddle + 8, paymentTop + 48, bold, 8);
-    text('1290287994125', paymentMiddle + 72, paymentTop + 48, regular, 8);
-    text('GOOGA SERVICE', paymentMiddle + 8, paymentTop + 62, bold, 8);
+    line(margin, pageSize[0] - margin, paymentTop, colors.teal, 1.2);
+    text('PAYMENT DETAILS', margin, paymentTop + 12, bold, 9, colors.teal);
+    const cardTop = paymentTop + 20;
+    const cardHeight = 58;
+    const cardGap = 12;
+    const cardWidth = (contentWidth - cardGap) / 2;
+    rectangle(margin, cardTop, cardWidth, cardHeight, colors.paleTeal);
+    rectangle(margin + cardWidth + cardGap, cardTop, cardWidth, cardHeight, colors.paleTeal);
+    text('PAYBILL', margin + 10, cardTop + 12, bold, 9, colors.teal);
+    text('PayBill number', margin + 10, cardTop + 32, regular, 7, colors.muted);
+    text('247247', margin + 92, cardTop + 32, bold, 9);
+    text('Account number', margin + 10, cardTop + 46, regular, 7, colors.muted);
+    text('113221', margin + 92, cardTop + 46, bold, 9);
+    rightText('GOOGA SERVICE', margin + cardWidth - 10, cardTop + 56, bold, 8);
+
+    const equityX = margin + cardWidth + cardGap;
+    text('EQUITY BANK', equityX + 10, cardTop + 12, bold, 9, colors.teal);
+    text('Account number', equityX + 10, cardTop + 32, regular, 7, colors.muted);
+    text('1290287994125', equityX + 92, cardTop + 32, bold, 9);
+    rightText('GOOGA SERVICE', equityX + cardWidth - 10, cardTop + 56, bold, 8);
 
     document.getPages().forEach((currentPage, index, pages) => {
       const label = `Page ${index + 1} of ${pages.length}`;

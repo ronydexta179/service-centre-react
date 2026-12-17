@@ -347,13 +347,15 @@
 .ac-invoice-warranty p:nth-child(2) span{color:#c91f1f}
 .ac-invoice-conditions h3{margin:8px 0 4px;font-size:11px}
 .ac-invoice-conditions p{grid-template-columns:34px 1fr}
-.ac-invoice-payment-details{margin-top:14px;padding:10px 0 0;border-top:1px solid #cfe0de}
-.ac-invoice-payment-details h3{margin:0 0 7px;font-size:11px;text-transform:uppercase}
-.ac-invoice-payment-details p{display:grid;grid-template-columns:70px 1fr;gap:8px;margin:0;padding:3px 0;font-size:10px}
-.ac-invoice-payment-grid{display:grid;grid-template-columns:1fr 1fr}
-.ac-invoice-payment-grid>div{display:grid;grid-template-columns:70px 1fr;gap:3px 8px;align-content:start;padding:8px;font-size:10px}
-.ac-invoice-payment-grid>div+div{border-left:1px solid #4f5a67}
-.ac-invoice-payment-grid>div>strong:last-child,.ac-invoice-payment-grid>div>strong:nth-child(4){grid-column:1/-1;text-align:left}
+.ac-invoice-payment-details{margin-top:14px;padding:10px 0 0;border-top:1.5px solid #167c78}
+.ac-invoice-payment-details h3{margin:0 0 8px;color:#167c78;font-size:11px;text-transform:uppercase;letter-spacing:.6px}
+.ac-invoice-payment-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.ac-invoice-payment-grid>.ac-payment-card{display:grid;gap:5px;padding:10px 12px;border:1px solid #cfe0de;border-radius:6px;background:#f5f9f8;font-size:10px}
+.ac-payment-method{color:#167c78;font-size:11px;font-weight:800;letter-spacing:.5px}
+.ac-payment-card p{display:grid;grid-template-columns:92px 1fr;gap:8px;margin:0;padding:3px 0;font-size:10px}
+.ac-payment-card p strong{color:#718093;font-size:8px;text-transform:uppercase;letter-spacing:.4px}
+.ac-payment-card p b{color:#26394c;font-size:11px}
+.ac-payment-account{text-align:right;color:#526477;font-weight:800;font-size:9px}
 .invoice-document th,.invoice-document td{border:0;border-bottom:1px solid #bfd0cf;font-size:11px;padding:10px}
 .invoice-document th{border-top:1px solid #167c78;border-bottom:2px solid #167c78;background:#edf6f5;color:#466867}
 .invoice-document th+th{border-left:1px solid #bfd0cf}
