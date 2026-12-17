@@ -133,7 +133,7 @@ export async function createInvoicePdf(invoice) {
     const tableHeaderHeight = 28;
     const acColumns = [margin, margin + 40, margin + 138, margin + 340, margin + 406, margin + 470, pageSize[0] - margin];
     const acDescriptionX = margin + 145;
-    const acDescriptionWidth = acColumns[3] - acDescriptionX - 7;
+    const acDescriptionWidth = 178;
     const drawAcTableHeader = () => {
       const headerTop = top;
       rectangle(margin, top, contentWidth, tableHeaderHeight, colors.paleTeal);
