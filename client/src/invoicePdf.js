@@ -124,25 +124,28 @@ export async function createInvoicePdf(invoice) {
     rightText(`DATE: ${acDateText(invoice.invoiceDate)}`, pageSize[0] - margin - 8, top + headerHeight - 28, bold, 9);
     top += headerHeight;
 
-    const tableHeaderHeight = 30;
+    const tableHeaderHeight = 28;
     const acColumns = [margin, margin + 40, margin + 138, margin + 340, margin + 406, margin + 470, pageSize[0] - margin];
+    const drawAcTableHeader = () => {
+      rectangle(margin, top, contentWidth, tableHeaderHeight, colors.white);
+      text('SN', margin + 10, top + 9, bold, 8);
+      text('ITEM', margin + 55, top + 9, bold, 8);
+      text('DESCRIPTION', margin + 145, top + 9, bold, 8);
+      text('QTY', margin + 348, top + 9, bold, 8);
+      text('RATE', margin + 414, top + 9, bold, 8);
+      text('AMOUNT', margin + 478, top + 9, bold, 8);
+      acColumns.forEach(x => verticalLine(x, top, top + tableHeaderHeight, colors.ink, 0.8));
+      line(margin, pageSize[0] - margin, top, colors.ink, 0.8);
+      line(margin, pageSize[0] - margin, top + tableHeaderHeight, colors.ink, 0.8);
+      top += tableHeaderHeight;
+    };
     const acLeftText = (value, x, yTop, maxWidth, size = 8) => {
       let fitSize = size;
       const clean = pdfText(value);
       while (fitSize > 5 && regular.widthOfTextAtSize(clean, fitSize) > maxWidth) fitSize -= 0.5;
       text(clean, x, yTop, regular, fitSize);
     };
-    rectangle(margin, top, contentWidth, tableHeaderHeight, colors.white);
-    text('SN', margin + 10, top + 9, bold, 9);
-    text('ITEM', margin + 55, top + 9, bold, 9);
-    text('DESCRIPTION', margin + 145, top + 9, bold, 8);
-    text('QTY', margin + 348, top + 9, bold, 8);
-    text('RATE', margin + 414, top + 9, bold, 8);
-    text('AMOUNT', margin + 478, top + 9, bold, 8);
-    acColumns.forEach(x => verticalLine(x, top, top + tableHeaderHeight, colors.ink, 0.8));
-    line(margin, pageSize[0] - margin, top, colors.ink, 0.8);
-    line(margin, pageSize[0] - margin, top + tableHeaderHeight, colors.ink, 0.8);
-    top += tableHeaderHeight;
+    drawAcTableHeader();
 
     const acItems = invoice.lineItems || [];
     let acIndex = 0;
@@ -159,8 +162,7 @@ export async function createInvoicePdf(invoice) {
       if (top + groupHeight > pageSize[1] - margin - 220) {
         addPage(true);
         top += 10;
-        acColumns.forEach(x => verticalLine(x, top, top + tableHeaderHeight, colors.ink, 0.8));
-        top += tableHeaderHeight;
+        drawAcTableHeader();
       }
 
       const modelLines = wrapText(model, regular, 8, 78);
@@ -168,6 +170,7 @@ export async function createInvoicePdf(invoice) {
       const modelTop = top + Math.max(8, (modelBlockHeight - modelLines.length * 11) / 2);
       modelLines.forEach((modelLine, lineIndex) => text(modelLine, margin + 48, modelTop + lineIndex * 11, regular, 8));
 
+      const groupTop = top;
       rowData.forEach(({ item, descriptionLines, rowHeight }, rowIndex) => {
         const rowTop = top;
         descriptionLines.forEach((description, lineIndex) => text(description, margin + 145, rowTop + 8 + lineIndex * 11, regular, 8));
@@ -176,10 +179,18 @@ export async function createInvoicePdf(invoice) {
         acLeftText(moneyText(item.unitPrice).replace('KES ', ''), margin + 414, rowTop + 8, 48);
         const amount = Math.round(Number(item.quantity) * Number(item.unitPrice) * 100) / 100;
         acLeftText(moneyText(amount).replace('KES ', ''), margin + 478, rowTop + 8, 61);
-        acColumns.forEach(x => verticalLine(x, rowTop, rowTop + rowHeight, colors.ink, 0.8));
-        line(margin, pageSize[0] - margin, rowTop + rowHeight, colors.ink, 0.8);
+        acColumns.forEach((x, index) => {
+          if (index === 2 || index === 0 || index === acColumns.length - 1) verticalLine(x, rowTop, rowTop + rowHeight, colors.ink, 0.8);
+        });
+        line(margin + 138, pageSize[0] - margin, rowTop + rowHeight, colors.ink, 0.8);
+        if (rowIndex > 0) line(margin + 138, pageSize[0] - margin, rowTop, colors.ink, 0.8);
         top += rowHeight;
       });
+      acColumns.forEach((x, index) => {
+        if (index === 1 || index === 3 || index === 4 || index === 5) verticalLine(x, groupTop, top, colors.ink, 0.8);
+      });
+      line(margin, pageSize[0] - margin, groupTop, colors.ink, 0.8);
+      line(margin, pageSize[0] - margin, top, colors.ink, 0.8);
       acIndex = groupEnd;
     }
 
@@ -223,8 +234,6 @@ export async function createInvoicePdf(invoice) {
     const paymentTop = top;
     const paymentHeight = 72;
     const paymentMiddle = margin + contentWidth / 2;
-    page.drawRectangle({ x: margin, y: pageSize[1] - paymentTop - paymentHeight, width: contentWidth, height: paymentHeight, borderColor: colors.ink, borderWidth: 0.8 });
-    verticalLine(paymentMiddle, paymentTop, paymentTop + paymentHeight, colors.ink, 0.8);
     text('PAYMENT DETAILS', margin + 8, paymentTop + 8, bold, 9);
     text('PAYBILL', margin + 8, paymentTop + 32, bold, 8);
     text('247247', margin + 72, paymentTop + 32, regular, 8);
