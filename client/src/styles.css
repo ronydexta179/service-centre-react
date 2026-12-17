@@ -315,11 +315,11 @@
 .ac-invoice-table table{width:100%;border-collapse:collapse;table-layout:fixed}
 .ac-invoice-document .ac-invoice-table{border:1px solid #8795a4}
 .ac-invoice-document .ac-invoice-table th:nth-child(1){width:7%}
-.ac-invoice-document .ac-invoice-table th:nth-child(2){width:17%}
-.ac-invoice-document .ac-invoice-table th:nth-child(3){width:34%}
-.ac-invoice-document .ac-invoice-table th:nth-child(4){width:12%}
-.ac-invoice-document .ac-invoice-table th:nth-child(5){width:14%}
-.ac-invoice-document .ac-invoice-table th:nth-child(6){width:16%}
+.ac-invoice-document .ac-invoice-table th:nth-child(2){width:14%}
+.ac-invoice-document .ac-invoice-table th:nth-child(3){width:40%}
+.ac-invoice-document .ac-invoice-table th:nth-child(4){width:9%}
+.ac-invoice-document .ac-invoice-table th:nth-child(5){width:13%}
+.ac-invoice-document .ac-invoice-table th:nth-child(6){width:17%}
 .ac-invoice-document .ac-invoice-table th{border:0;border-bottom:1.5px solid #167c78;background:#edf6f5;color:#466867;text-align:left;font-size:11px}
 .ac-invoice-document .ac-invoice-table th+th,.ac-invoice-document .ac-invoice-table td+td{border-left:1px solid #8795a4}
 .ac-invoice-document .ac-invoice-table td{border-bottom:1px solid #8795a4}
