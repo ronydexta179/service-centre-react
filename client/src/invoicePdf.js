@@ -140,9 +140,9 @@ export async function createInvoicePdf(invoice) {
       text('SN', margin + 10, top + 9, bold, 8);
       text('ITEM', margin + 48, top + 9, bold, 8);
       text('DESCRIPTION', acDescriptionX, top + 9, bold, 8);
-      text('QTY', margin + 396, top + 9, bold, 8);
-      text('RATE', margin + 440, top + 9, bold, 8);
-      text('AMOUNT', margin + 504, top + 9, bold, 8);
+      text('QTY', margin + 348, top + 9, bold, 8);
+      text('RATE', margin + 392, top + 9, bold, 8);
+      text('AMOUNT', margin + 456, top + 9, bold, 8);
       acColumns.slice(1, -1).forEach(x => verticalLine(x, top, top + tableHeaderHeight, colors.grid, 0.6));
       line(margin, pageSize[0] - margin, top + tableHeaderHeight, colors.teal, 1.2);
       line(margin, pageSize[0] - margin, top, colors.grid, 0.8);
@@ -185,15 +185,15 @@ export async function createInvoicePdf(invoice) {
       const modelLines = wrapText(model, regular, 8, 78);
       const modelBlockHeight = groupHeight;
       const modelTop = top + Math.max(8, (modelBlockHeight - modelLines.length * 11) / 2);
-      modelLines.forEach((modelLine, lineIndex) => text(modelLine, margin + 45, modelTop + lineIndex * 11, regular, 8));
+      modelLines.forEach((modelLine, lineIndex) => text(modelLine, margin + 48, modelTop + lineIndex * 11, regular, 8));
 
       const groupTop = top;
       rowData.forEach(({ item, descriptionLines, rowHeight }, rowIndex) => {
         const rowTop = top;
         descriptionLines.forEach((description, lineIndex) => text(description, acDescriptionX, rowTop + 8 + lineIndex * 11, regular, 8));
         text(String(acIndex + rowIndex + 1), margin + 10, rowTop + 8, regular, 8);
-        acLeftText(String(item.quantity), margin + 396, rowTop + 8, 36);
-        acLeftText(moneyText(item.unitPrice).replace('KES ', ''), margin + 440, rowTop + 8, 48);
+        acLeftText(String(item.quantity), margin + 348, rowTop + 8, 36);
+        acLeftText(moneyText(item.unitPrice).replace('KES ', ''), margin + 392, rowTop + 8, 48);
         const amount = Math.round(Number(item.quantity) * Number(item.unitPrice) * 100) / 100;
         acRightText(moneyText(amount).replace('KES ', ''), pageSize[0] - margin - 8, rowTop + 8, 83);
         acColumns.slice(2, -1).forEach(x => verticalLine(x, rowTop, rowTop + rowHeight, colors.ink, 0.8));
@@ -201,7 +201,7 @@ export async function createInvoicePdf(invoice) {
         verticalLine(pageSize[0] - margin, rowTop, rowTop + rowHeight, colors.ink, 0.8);
         verticalLine(margin + 40, rowTop, rowTop + rowHeight, colors.ink, 0.8);
         line(margin, margin + 40, rowTop + rowHeight, colors.ink, 0.8);
-        line(margin + 164, pageSize[0] - margin, rowTop + rowHeight, colors.grid, 0.6);
+        line(margin + 116, pageSize[0] - margin, rowTop + rowHeight, colors.grid, 0.6);
         top += rowHeight;
       });
         verticalLine(margin + 40, groupTop, top, colors.grid, 0.6);
