@@ -332,7 +332,7 @@
 .ac-invoice-document .ac-invoice-table td:nth-child(1){text-align:center}
 .ac-invoice-document .ac-invoice-table td:nth-child(4),.ac-invoice-document .ac-invoice-table td:nth-child(5){text-align:left;padding:12px 4px}
 .ac-invoice-document .ac-invoice-table th:nth-child(6),.ac-invoice-document .ac-invoice-table td:nth-child(6){text-align:right;padding:12px 8px 12px 4px;overflow:hidden;white-space:nowrap}
-.ac-invoice-document .ac-invoice-table .ac-item-cell{vertical-align:middle;text-align:center;border-bottom:0}
+.ac-invoice-document .ac-invoice-table .ac-item-cell{width:14%;max-width:14%;vertical-align:middle;text-align:center;border-bottom:0;overflow:hidden;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word}
 .ac-invoice-document .ac-invoice-table th:nth-child(3),.ac-invoice-document .ac-invoice-table td:nth-child(3){width:40%;max-width:40%;overflow:hidden;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;vertical-align:top}
 .ac-invoice-document .ac-invoice-table td:nth-child(1){text-align:center;font-variant-numeric:tabular-nums}
 .ac-invoice-document .ac-invoice-table td:nth-child(4),.ac-invoice-document .ac-invoice-table td:nth-child(5),.ac-invoice-document .ac-invoice-table td:nth-child(6){text-align:left;font-variant-numeric:tabular-nums}

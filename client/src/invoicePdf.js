@@ -134,6 +134,7 @@ export async function createInvoicePdf(invoice) {
     const acColumns = [margin, margin + 40, margin + 116, margin + 340, margin + 384, margin + 448, pageSize[0] - margin];
     const acDescriptionX = margin + 123;
     const acDescriptionWidth = 210;
+    const acItemWidth = 58;
     const drawAcTableHeader = () => {
       const headerTop = top;
       rectangle(margin, top, contentWidth, tableHeaderHeight, colors.paleTeal);
@@ -175,14 +176,18 @@ export async function createInvoicePdf(invoice) {
         const descriptionLines = wrapText(item.description, regular, 8, acDescriptionWidth);
         return { item, descriptionLines, rowHeight: Math.max(30, descriptionLines.length * 11 + 12) };
       });
-      const groupHeight = rowData.reduce((sum, row) => sum + row.rowHeight, 0);
+      const modelLines = wrapText(model, regular, 8, acItemWidth);
+      const modelHeight = modelLines.length * 11 + 12;
+      const groupHeight = Math.max(
+        modelHeight,
+        rowData.reduce((sum, row) => sum + row.rowHeight, 0),
+      );
       if (top + groupHeight > pageSize[1] - margin - 220) {
         addPage(true);
         top += 10;
         drawAcTableHeader();
       }
 
-      const modelLines = wrapText(model, regular, 8, 78);
       const modelBlockHeight = groupHeight;
       const modelTop = top + Math.max(8, (modelBlockHeight - modelLines.length * 11) / 2);
       modelLines.forEach((modelLine, lineIndex) => text(modelLine, margin + 48, modelTop + lineIndex * 11, regular, 8));
