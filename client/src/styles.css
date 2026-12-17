@@ -312,7 +312,13 @@
 .ac-invoice-header address{gap:3px;font-style:normal;text-align:right;font-size:10px}
 .ac-invoice-meta{display:flex;justify-content:space-between;padding:8px 2px;border-bottom:1px solid #4f5a67}
 .ac-invoice-title{padding:5px;text-align:center;border:1px solid #4f5a67;border-top:0;font-weight:800;font-size:16px}
-.ac-invoice-table table{width:100%;border-collapse:collapse}
+.ac-invoice-table table{width:100%;border-collapse:collapse;table-layout:fixed}
+.ac-invoice-document .ac-invoice-table th:nth-child(1){width:7%}
+.ac-invoice-document .ac-invoice-table th:nth-child(2){width:17%}
+.ac-invoice-document .ac-invoice-table th:nth-child(3){width:34%}
+.ac-invoice-document .ac-invoice-table th:nth-child(4){width:12%}
+.ac-invoice-document .ac-invoice-table th:nth-child(5){width:14%}
+.ac-invoice-document .ac-invoice-table th:nth-child(6){width:16%}
 .ac-invoice-document .ac-invoice-table th{border:1px solid #4f5a67;background:#fff;color:#111;text-align:center;font-size:11px}
 .ac-invoice-document .ac-invoice-table td{border:1px solid #4f5a67;font-size:10px}
 .ac-invoice-document .ac-invoice-table th:nth-child(4),.ac-invoice-document .ac-invoice-table th:nth-child(5),.ac-invoice-document .ac-invoice-table th:nth-child(6){text-align:right;padding-right:8px}
