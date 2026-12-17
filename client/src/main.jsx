@@ -690,11 +690,11 @@ function InvoicePage({invoices,loading,onSave,onUpdatePayment,department='Genera
      <Field label="Payment terms *"><input required maxLength="200" value={form.paymentTerms} onChange={event=>change('paymentTerms',event.target.value)}/></Field>
      </>}
      <Field label="VAT rate (%) *"><input type="number" required min="0" max="100" step="0.01" value={form.taxRate} onChange={event=>change('taxRate',event.target.value)}/></Field>
-     {department!=='AC'&&<div className="invoice-payment-fields field wide"><span>Payment details (optional)</span><div className="invoice-payment-grid">
+     <div className="invoice-payment-fields field wide"><span>Payment details (optional)</span><div className="invoice-payment-grid">
       <Field label="Bank"><input maxLength="100" value={form.bankName} onChange={event=>change('bankName',event.target.value)} placeholder="Bank name"/></Field>
       <Field label="PayBill"><input maxLength="40" value={form.payBillNumber} onChange={event=>change('payBillNumber',event.target.value)} placeholder="PayBill number"/></Field>
       <Field label="Account"><input maxLength="80" value={form.accountNumber} onChange={event=>change('accountNumber',event.target.value)} placeholder="Account number"/></Field>
-     </div></div>}
+     </div></div>
      <div className="invoice-line-items field wide">
       <span>{department==='AC'?'Items and descriptions *':'Invoice items *'}</span>
       <div className="invoice-line-list">{form.lineItems.map((item,index)=><div className={`invoice-line-row ${department==='AC'?'ac-invoice-line-row':''}`} key={index}>
@@ -795,6 +795,12 @@ function ACInvoiceDocument({invoice}) {
     <p><b>[ ]</b><span>Incase of any changes in materials after the quotation is provided, then the client provides extra charges</span></p>
     <p><b>[ ]</b><span>The quotation is only valid for 15 days</span></p>
    </div>
+    {(invoice.bankName||invoice.payBillNumber||invoice.accountNumber)&&<section className="ac-invoice-payment-details">
+     <h3>Payment details</h3>
+     {invoice.bankName&&<p><strong>Bank</strong><span>{invoice.bankName}</span></p>}
+     {invoice.payBillNumber&&<p><strong>PayBill</strong><span>{invoice.payBillNumber}</span></p>}
+     {invoice.accountNumber&&<p><strong>Account</strong><span>{invoice.accountNumber}</span></p>}
+    </section>}
   </article>;
 }
 

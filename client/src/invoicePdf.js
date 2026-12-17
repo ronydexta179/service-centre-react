@@ -205,6 +205,22 @@ export async function createInvoicePdf(invoice) {
       top += Math.max(13, lines.length * 11);
     });
 
+    const acPaymentDetails = [
+      ...(invoice.bankName ? [{ label: 'BANK', value: invoice.bankName }] : []),
+      ...(invoice.payBillNumber ? [{ label: 'PAYBILL', value: invoice.payBillNumber }] : []),
+      ...(invoice.accountNumber ? [{ label: 'ACCOUNT', value: invoice.accountNumber }] : []),
+    ];
+    if (acPaymentDetails.length) {
+      top += 8;
+      text('PAYMENT DETAILS', margin, top, bold, 9);
+      top += 14;
+      acPaymentDetails.forEach((detail) => {
+        text(detail.label, margin, top, bold, 8);
+        text(detail.value, margin + 72, top, regular, 8);
+        top += 13;
+      });
+    }
+
     document.getPages().forEach((currentPage, index, pages) => {
       const label = `Page ${index + 1} of ${pages.length}`;
       currentPage.drawText(label, { x: pageSize[0] - margin - regular.widthOfTextAtSize(label, 7), y: 22, font: regular, size: 7, color: colors.muted });
