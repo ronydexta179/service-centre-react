@@ -313,6 +313,7 @@
 .ac-invoice-meta{display:flex;justify-content:space-between;padding:10px 2px 8px}
 .ac-invoice-title{padding:8px 0;color:#167c78;font-weight:800;font-size:16px;border-bottom:1px solid #cfe0de}
 .ac-invoice-table table{width:100%;border-collapse:collapse;table-layout:fixed}
+.ac-invoice-document .ac-invoice-table{border:1px solid #8795a4}
 .ac-invoice-document .ac-invoice-table th:nth-child(1){width:7%}
 .ac-invoice-document .ac-invoice-table th:nth-child(2){width:17%}
 .ac-invoice-document .ac-invoice-table th:nth-child(3){width:34%}

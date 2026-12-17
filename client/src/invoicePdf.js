@@ -135,6 +135,7 @@ export async function createInvoicePdf(invoice) {
     const acDescriptionX = margin + 145;
     const acDescriptionWidth = acColumns[3] - acDescriptionX - 7;
     const drawAcTableHeader = () => {
+      const headerTop = top;
       rectangle(margin, top, contentWidth, tableHeaderHeight, colors.paleTeal);
       text('SN', margin + 10, top + 9, bold, 8);
       text('ITEM', margin + 55, top + 9, bold, 8);
@@ -145,6 +146,8 @@ export async function createInvoicePdf(invoice) {
       acColumns.slice(1, -1).forEach(x => verticalLine(x, top, top + tableHeaderHeight, colors.grid, 0.6));
       line(margin, pageSize[0] - margin, top + tableHeaderHeight, colors.teal, 1.2);
       line(margin, pageSize[0] - margin, top, colors.grid, 0.8);
+      verticalLine(margin, headerTop, headerTop + tableHeaderHeight, colors.ink, 0.8);
+      verticalLine(pageSize[0] - margin, headerTop, headerTop + tableHeaderHeight, colors.ink, 0.8);
       top += tableHeaderHeight;
     };
     const acLeftText = (value, x, yTop, maxWidth, size = 8) => {
@@ -188,6 +191,8 @@ export async function createInvoicePdf(invoice) {
         const amount = Math.round(Number(item.quantity) * Number(item.unitPrice) * 100) / 100;
         acLeftText(moneyText(amount).replace('KES ', ''), margin + 478, rowTop + 8, 61);
         acColumns.slice(2, -1).forEach(x => verticalLine(x, rowTop, rowTop + rowHeight, colors.ink, 0.8));
+        verticalLine(margin, rowTop, rowTop + rowHeight, colors.ink, 0.8);
+        verticalLine(pageSize[0] - margin, rowTop, rowTop + rowHeight, colors.ink, 0.8);
         verticalLine(margin + 40, rowTop, rowTop + rowHeight, colors.ink, 0.8);
         line(margin, margin + 40, rowTop + rowHeight, colors.ink, 0.8);
         line(margin + 138, pageSize[0] - margin, rowTop + rowHeight, colors.grid, 0.6);
@@ -199,6 +204,7 @@ export async function createInvoicePdf(invoice) {
         line(margin + 40, margin + 138, top, colors.ink, 0.8);
       acIndex = groupEnd;
     }
+    line(margin, pageSize[0] - margin, top, colors.ink, 0.8);
 
     const subtotalRowHeight = 42;
     const subtotalRight = pageSize[0] - margin;
