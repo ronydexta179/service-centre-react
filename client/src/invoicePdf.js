@@ -156,6 +156,12 @@ export async function createInvoicePdf(invoice) {
       while (fitSize > 5 && regular.widthOfTextAtSize(clean, fitSize) > maxWidth) fitSize -= 0.5;
       text(clean, x, yTop, regular, fitSize);
     };
+    const acRightText = (value, right, yTop, maxWidth, size = 8) => {
+      let fitSize = size;
+      const clean = pdfText(value);
+      while (fitSize > 5 && regular.widthOfTextAtSize(clean, fitSize) > maxWidth) fitSize -= 0.5;
+      rightText(clean, right, yTop, regular, fitSize);
+    };
     drawAcTableHeader();
 
     const acItems = invoice.lineItems || [];
@@ -189,7 +195,7 @@ export async function createInvoicePdf(invoice) {
         acLeftText(String(item.quantity), margin + 348, rowTop + 8, 50);
         acLeftText(moneyText(item.unitPrice).replace('KES ', ''), margin + 414, rowTop + 8, 48);
         const amount = Math.round(Number(item.quantity) * Number(item.unitPrice) * 100) / 100;
-        acLeftText(moneyText(amount).replace('KES ', ''), margin + 478, rowTop + 8, 61);
+        acRightText(moneyText(amount).replace('KES ', ''), pageSize[0] - margin - 8, rowTop + 8, 61);
         acColumns.slice(2, -1).forEach(x => verticalLine(x, rowTop, rowTop + rowHeight, colors.ink, 0.8));
         verticalLine(margin, rowTop, rowTop + rowHeight, colors.ink, 0.8);
         verticalLine(pageSize[0] - margin, rowTop, rowTop + rowHeight, colors.ink, 0.8);
