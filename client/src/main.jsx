@@ -788,15 +788,12 @@ function ACInvoiceDocument({invoice}) {
     </table>
    </div>
    <div className="ac-invoice-subtotal"><strong>SUB TOTAL</strong><strong>{fmtKes(invoice.subtotal).replace('KES ','')}</strong></div>
-   <p className="ac-invoice-note">NOTE: 1 FREE SERVICE AND MAINTENANCE AFTER 3 MONTHS</p>
-   <div className="ac-invoice-warranty">
-    <p><b>1</b><span>warranty Of All Hisense product Giving by 2 years</span></p>
-    <p><b> </b><span><strong>WARRANTY:</strong> if installation done by other company or Technicians then <strong>GOOGA</strong></span></p>
-    <p><b>2</b><span>Electronics does not offer any warranty</span></p>
-    <p><b>3</b><span>payment : cash in Advance</span></p>
-    <p><b>4</b><span>This Quotation is valid for 15 days</span></p>
-    <p><b>5</b><span>any extra charges , material will be provided by the customer</span></p>
-    <p><b>6</b><span>customer mast verified before delivery team left</span></p>
+   <div className="ac-invoice-warranty ac-invoice-conditions">
+    <h3>Conditions</h3>
+    <p><b>[ ]</b><span>We offer one free service and maintenance after 3 months</span></p>
+    <p><b>[ ]</b><span>Hisense provides 2 years warranty for the product (NB: The warranty becomes null and void if installation is done by other than Hisense technicians)</span></p>
+    <p><b>[ ]</b><span>Incase of any changes in materials after the quotation is provided, then the client provides extra charges</span></p>
+    <p><b>[ ]</b><span>The quotation is only valid for 15 days</span></p>
    </div>
   </article>;
 }

@@ -190,21 +190,19 @@ export async function createInvoicePdf(invoice) {
     rightText(moneyText(invoice.subtotal).replace('KES ', ''), pageSize[0] - margin - 8, top + 8, bold, 9);
     top += subtotalRowHeight + 10;
 
-    text('NOTE: 1 FREE SERVICE AND MAINTENANCE AFTER 3 MONTHS', margin, top, bold, 9, rgb(0.9, 0.12, 0.12));
-    top += 18;
+    text('Conditions', margin, top, bold, 9);
+    top += 16;
     const footerLines = [
-      '1 warranty Of All Hisense product Giving by 2 years',
-      'WARRANTY: if installation done by other company or Technicians then GOOGA',
-      '2 Electronics does not offer any warranty',
-      '3 payment : cash in Advance',
-      '4 This Quotation is valid for 15 days',
-      '5 any extra charges , material will be provided by the customer',
-      '6 customer mast verified before delivery team left',
+      'We offer one free service and maintenance after 3 months',
+      'Hisense provides 2 years warranty for the product (NB: The warranty becomes null and void if installation is done by other than Hisense technicians)',
+      'Incase of any changes in materials after the quotation is provided, then the client provides extra charges',
+      'The quotation is only valid for 15 days',
     ];
-    footerLines.forEach((footerLine, index) => {
-      text(String(index + 1), margin, top, bold, 8);
-      text(footerLine, margin + 28, top, index === 1 ? bold : regular, 8, index === 1 ? rgb(0.9, 0.12, 0.12) : colors.ink);
-      top += 15;
+    footerLines.forEach((footerLine) => {
+      text('[ ]', margin, top, bold, 8);
+      const lines = wrapText(footerLine, regular, 8, contentWidth - 28);
+      lines.forEach((lineText, index) => text(lineText, margin + 28, top + index * 11, regular, 8));
+      top += Math.max(13, lines.length * 11);
     });
 
     document.getPages().forEach((currentPage, index, pages) => {

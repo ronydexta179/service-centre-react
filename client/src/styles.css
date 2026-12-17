@@ -326,6 +326,8 @@
 .ac-invoice-warranty{display:grid;font-size:10px}
 .ac-invoice-warranty p{display:grid;grid-template-columns:30px 1fr;margin:0;padding:3px 0;border-bottom:1px solid #edf0f3}
 .ac-invoice-warranty p:nth-child(2) span{color:#c91f1f}
+.ac-invoice-conditions h3{margin:8px 0 4px;font-size:11px}
+.ac-invoice-conditions p{grid-template-columns:34px 1fr}
 .invoice-document th,.invoice-document td{border:0;border-bottom:1px solid #bfd0cf;font-size:11px;padding:10px}
 .invoice-document th{border-top:1px solid #167c78;border-bottom:2px solid #167c78;background:#edf6f5;color:#466867}
 .invoice-document th+th{border-left:1px solid #bfd0cf}
