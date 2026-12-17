@@ -107,36 +107,37 @@ export async function createInvoicePdf(invoice) {
 
     const headerHeight = 106;
     rectangle(margin, top, contentWidth, headerHeight, colors.white);
-    page.drawRectangle({ x: margin, y: pageSize[1] - top - headerHeight, width: contentWidth, height: headerHeight, borderColor: colors.ink, borderWidth: 0.8 });
     if (logo) {
       const logoWidth = 250;
       const logoHeight = logoWidth * (logo.height / logo.width);
       const renderedHeight = Math.min(logoHeight, 82);
       page.drawImage(logo, { x: margin + 14, y: pageSize[1] - top - 12 - renderedHeight, width: logoWidth, height: renderedHeight });
     }
-    text('GOOGA ELECTRONICS FUNZI RD,', margin + 286, top + 18, bold, 8);
-    text('Nairobi', margin + 286, top + 33, bold, 8);
-    text('P.O.BOX 16174-00610,', margin + 286, top + 48, bold, 8);
-    text('Servicemanager@googa.co.ke', margin + 286, top + 63, bold, 8);
-    verticalLine(margin + 278, top, top + headerHeight, colors.ink, 0.8);
-    text('CLIENT:', margin + 8, top + headerHeight - 28, bold, 10);
-    wrapped(invoice.clientName, margin + 62, top + headerHeight - 29, 220, bold, 10, 12);
-    rightText(`DATE: ${acDateText(invoice.invoiceDate)}`, pageSize[0] - margin - 8, top + headerHeight - 28, bold, 9);
+    text('GOOGA ELECTRONICS', margin + 286, top + 18, bold, 11);
+    text('FUNZI RD, NAIROBI', margin + 286, top + 34, regular, 8);
+    text('P.O. BOX 16174-00610', margin + 286, top + 49, regular, 8);
+    text('Servicemanager@googa.co.ke', margin + 286, top + 64, regular, 8);
+    line(margin, pageSize[0] - margin, top + headerHeight, colors.teal, 1.4);
+    text('CLIENT', margin, top + headerHeight + 12, bold, 8, colors.muted);
+    wrapped(invoice.clientName, margin + 48, top + headerHeight + 11, 220, bold, 10, 12);
+    rightText(`DATE: ${acDateText(invoice.invoiceDate)}`, pageSize[0] - margin, top + headerHeight + 12, bold, 9);
     top += headerHeight;
+    top += 28;
+    text('PERFORM INVOICE', margin, top - 2, bold, 16, colors.teal);
+    top += 18;
 
     const tableHeaderHeight = 28;
     const acColumns = [margin, margin + 40, margin + 138, margin + 340, margin + 406, margin + 470, pageSize[0] - margin];
     const drawAcTableHeader = () => {
-      rectangle(margin, top, contentWidth, tableHeaderHeight, colors.white);
+      rectangle(margin, top, contentWidth, tableHeaderHeight, colors.paleTeal);
       text('SN', margin + 10, top + 9, bold, 8);
       text('ITEM', margin + 55, top + 9, bold, 8);
       text('DESCRIPTION', margin + 145, top + 9, bold, 8);
       text('QTY', margin + 348, top + 9, bold, 8);
       text('RATE', margin + 414, top + 9, bold, 8);
       text('AMOUNT', margin + 478, top + 9, bold, 8);
-      acColumns.forEach(x => verticalLine(x, top, top + tableHeaderHeight, colors.ink, 0.8));
-      line(margin, pageSize[0] - margin, top, colors.ink, 0.8);
-      line(margin, pageSize[0] - margin, top + tableHeaderHeight, colors.ink, 0.8);
+      line(margin, pageSize[0] - margin, top + tableHeaderHeight, colors.teal, 1.2);
+      line(margin, pageSize[0] - margin, top, colors.grid, 0.8);
       top += tableHeaderHeight;
     };
     const acLeftText = (value, x, yTop, maxWidth, size = 8) => {
@@ -179,18 +180,9 @@ export async function createInvoicePdf(invoice) {
         acLeftText(moneyText(item.unitPrice).replace('KES ', ''), margin + 414, rowTop + 8, 48);
         const amount = Math.round(Number(item.quantity) * Number(item.unitPrice) * 100) / 100;
         acLeftText(moneyText(amount).replace('KES ', ''), margin + 478, rowTop + 8, 61);
-        acColumns.forEach((x, index) => {
-          if (index === 2 || index === 0 || index === acColumns.length - 1) verticalLine(x, rowTop, rowTop + rowHeight, colors.ink, 0.8);
-        });
-        line(margin + 138, pageSize[0] - margin, rowTop + rowHeight, colors.ink, 0.8);
-        if (rowIndex > 0) line(margin + 138, pageSize[0] - margin, rowTop, colors.ink, 0.8);
+        line(margin, pageSize[0] - margin, rowTop + rowHeight, colors.grid, 0.6);
         top += rowHeight;
       });
-      acColumns.forEach((x, index) => {
-        if (index === 1 || index === 3 || index === 4 || index === 5) verticalLine(x, groupTop, top, colors.ink, 0.8);
-      });
-      line(margin, pageSize[0] - margin, groupTop, colors.ink, 0.8);
-      line(margin, pageSize[0] - margin, top, colors.ink, 0.8);
       acIndex = groupEnd;
     }
 
@@ -198,13 +190,9 @@ export async function createInvoicePdf(invoice) {
     const subtotalRight = pageSize[0] - margin;
     const subtotalDivider = subtotalRight - 130;
     const subtotalLeft = subtotalRight - 205;
-    rightText('SUB TOTAL', subtotalDivider - 8, top + 8, bold, 9);
-    line(subtotalLeft, subtotalRight, top, colors.ink, 0.8);
-    line(subtotalLeft, subtotalRight, top + subtotalRowHeight, colors.ink, 0.8);
-    verticalLine(subtotalLeft, top, top + subtotalRowHeight, colors.ink, 0.8);
-    verticalLine(subtotalDivider, top, top + subtotalRowHeight, colors.ink, 0.8);
-    verticalLine(subtotalRight, top, top + subtotalRowHeight, colors.ink, 0.8);
-    rightText(moneyText(invoice.subtotal).replace('KES ', ''), pageSize[0] - margin - 8, top + 8, bold, 9);
+    rectangle(subtotalLeft, top, 205, subtotalRowHeight, colors.paleTeal);
+    rightText('SUB TOTAL', subtotalDivider - 8, top + 13, bold, 9);
+    rightText(moneyText(invoice.subtotal).replace('KES ', ''), pageSize[0] - margin - 8, top + 13, bold, 9);
     top += subtotalRowHeight + 10;
 
     if (top + 170 > pageSize[1] - margin) {
