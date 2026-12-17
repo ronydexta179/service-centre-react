@@ -246,17 +246,16 @@ export async function createInvoicePdf(invoice) {
     });
 
     top += 10;
-    if (top + 82 > pageSize[1] - margin) {
+    if (top + 106 > pageSize[1] - margin) {
       addPage(true);
       top += 10;
     }
     const paymentTop = top;
-    const paymentHeight = 82;
-    const paymentMiddle = margin + contentWidth / 2;
-    line(margin, pageSize[0] - margin, paymentTop, colors.teal, 1.2);
-    text('PAYMENT DETAILS', margin, paymentTop + 12, bold, 9, colors.teal);
-    const cardTop = paymentTop + 20;
-    const cardHeight = 58;
+    const paymentHeight = 106;
+    line(margin, pageSize[0] - margin, paymentTop + 16, colors.teal, 1.2);
+    text('PAYMENT DETAILS', margin, paymentTop + 2, bold, 9, colors.teal);
+    const cardTop = paymentTop + 28;
+    const cardHeight = 68;
     const cardGap = 12;
     const cardWidth = (contentWidth - cardGap) / 2;
     rectangle(margin, cardTop, cardWidth, cardHeight, colors.paleTeal);
