@@ -135,7 +135,7 @@ export async function createInvoicePdf(invoice) {
     rectangle(margin, top, contentWidth, tableHeaderHeight, colors.white);
     text('SN', margin + 10, top + 9, bold, 9);
     text('ITEM', margin + 55, top + 9, bold, 9);
-    text('DESCRIPTION', margin + 190, top + 9, bold, 9);
+    text('DESCRIPTION', margin + 145, top + 9, bold, 8);
     rightText('QTY', margin + 398, top + 9, bold, 8);
     rightText('RATE', margin + 462, top + 9, bold, 8);
     rightText('AMOUNT', pageSize[0] - margin - 8, top + 9, bold, 8);
