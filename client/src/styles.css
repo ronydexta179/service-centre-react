@@ -322,12 +322,13 @@
 .ac-invoice-document .ac-invoice-table th{border:1px solid #4f5a67;background:#fff;color:#111;text-align:center;font-size:11px}
 .ac-invoice-document .ac-invoice-table td{border:1px solid #4f5a67;font-size:10px}
 .ac-invoice-document .ac-invoice-table th:nth-child(1){text-align:center;padding-right:14px}
-.ac-invoice-document .ac-invoice-table th:nth-child(4),.ac-invoice-document .ac-invoice-table th:nth-child(5),.ac-invoice-document .ac-invoice-table th:nth-child(6){text-align:right;padding:12px 8px 12px 4px}
+.ac-invoice-document .ac-invoice-table th:nth-child(4),.ac-invoice-document .ac-invoice-table th:nth-child(5),.ac-invoice-document .ac-invoice-table th:nth-child(6){text-align:left;padding:12px 4px}
 .ac-invoice-document .ac-invoice-table td:nth-child(1){text-align:center}
-.ac-invoice-document .ac-invoice-table td:nth-child(4),.ac-invoice-document .ac-invoice-table td:nth-child(5),.ac-invoice-document .ac-invoice-table td:nth-child(6){padding-right:8px}
+.ac-invoice-document .ac-invoice-table td:nth-child(4),.ac-invoice-document .ac-invoice-table td:nth-child(5),.ac-invoice-document .ac-invoice-table td:nth-child(6){text-align:left;padding:12px 4px}
 .ac-invoice-document .ac-invoice-table .ac-item-cell{vertical-align:middle;text-align:center}
 .ac-invoice-document .ac-invoice-table .ac-description-cell{white-space:pre-wrap;vertical-align:top}
-.ac-invoice-document .ac-invoice-table td:nth-child(1),.ac-invoice-document .ac-invoice-table td:nth-child(4),.ac-invoice-document .ac-invoice-table td:nth-child(5),.ac-invoice-document .ac-invoice-table td:nth-child(6){text-align:right;font-variant-numeric:tabular-nums}
+.ac-invoice-document .ac-invoice-table td:nth-child(1){text-align:center;font-variant-numeric:tabular-nums}
+.ac-invoice-document .ac-invoice-table td:nth-child(4),.ac-invoice-document .ac-invoice-table td:nth-child(5),.ac-invoice-document .ac-invoice-table td:nth-child(6){text-align:left;font-variant-numeric:tabular-nums}
 .ac-invoice-document .ac-invoice-table td:nth-child(1){text-align:center}
 .ac-invoice-subtotal{display:grid;grid-template-columns:75px 130px;margin-left:auto;width:205px;margin-top:-1px;border:1px solid #4f5a67}
 .ac-invoice-subtotal strong{padding:8px;text-align:right}

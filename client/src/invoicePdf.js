@@ -126,19 +126,19 @@ export async function createInvoicePdf(invoice) {
 
     const tableHeaderHeight = 30;
     const acColumns = [margin, margin + 40, margin + 138, margin + 340, margin + 406, margin + 470, pageSize[0] - margin];
-    const acRightText = (value, right, yTop, maxWidth, size = 8) => {
+    const acLeftText = (value, x, yTop, maxWidth, size = 8) => {
       let fitSize = size;
       const clean = pdfText(value);
       while (fitSize > 5 && regular.widthOfTextAtSize(clean, fitSize) > maxWidth) fitSize -= 0.5;
-      rightText(clean, right, yTop, regular, fitSize);
+      text(clean, x, yTop, regular, fitSize);
     };
     rectangle(margin, top, contentWidth, tableHeaderHeight, colors.white);
     text('SN', margin + 10, top + 9, bold, 9);
     text('ITEM', margin + 55, top + 9, bold, 9);
     text('DESCRIPTION', margin + 145, top + 9, bold, 8);
-    rightText('QTY', margin + 398, top + 9, bold, 8);
-    rightText('RATE', margin + 462, top + 9, bold, 8);
-    rightText('AMOUNT', pageSize[0] - margin - 8, top + 9, bold, 8);
+    text('QTY', margin + 348, top + 9, bold, 8);
+    text('RATE', margin + 414, top + 9, bold, 8);
+    text('AMOUNT', margin + 478, top + 9, bold, 8);
     acColumns.forEach(x => verticalLine(x, top, top + tableHeaderHeight, colors.ink, 0.8));
     line(margin, pageSize[0] - margin, top, colors.ink, 0.8);
     line(margin, pageSize[0] - margin, top + tableHeaderHeight, colors.ink, 0.8);
@@ -172,10 +172,10 @@ export async function createInvoicePdf(invoice) {
         const rowTop = top;
         descriptionLines.forEach((description, lineIndex) => text(description, margin + 145, rowTop + 8 + lineIndex * 11, regular, 8));
         text(String(acIndex + rowIndex + 1), margin + 10, rowTop + 8, regular, 8);
-        acRightText(String(item.quantity), margin + 398, rowTop + 8, 58);
-        acRightText(moneyText(item.unitPrice).replace('KES ', ''), margin + 462, rowTop + 8, 56);
+        acLeftText(String(item.quantity), margin + 348, rowTop + 8, 50);
+        acLeftText(moneyText(item.unitPrice).replace('KES ', ''), margin + 414, rowTop + 8, 48);
         const amount = Math.round(Number(item.quantity) * Number(item.unitPrice) * 100) / 100;
-        acRightText(moneyText(amount).replace('KES ', ''), pageSize[0] - margin - 8, rowTop + 8, 68);
+        acLeftText(moneyText(amount).replace('KES ', ''), margin + 478, rowTop + 8, 61);
         acColumns.forEach(x => verticalLine(x, rowTop, rowTop + rowHeight, colors.ink, 0.8));
         line(margin, pageSize[0] - margin, rowTop + rowHeight, colors.ink, 0.8);
         top += rowHeight;
