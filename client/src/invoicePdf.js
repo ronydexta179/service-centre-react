@@ -181,10 +181,12 @@ export async function createInvoicePdf(invoice) {
         acLeftText(moneyText(item.unitPrice).replace('KES ', ''), margin + 414, rowTop + 8, 48);
         const amount = Math.round(Number(item.quantity) * Number(item.unitPrice) * 100) / 100;
         acLeftText(moneyText(amount).replace('KES ', ''), margin + 478, rowTop + 8, 61);
-        acColumns.slice(1, -1).forEach(x => verticalLine(x, rowTop, rowTop + rowHeight, colors.grid, 0.6));
-        line(margin, pageSize[0] - margin, rowTop + rowHeight, colors.grid, 0.6);
+          acColumns.slice(2, -1).forEach(x => verticalLine(x, rowTop, rowTop + rowHeight, colors.grid, 0.6));
+        line(margin + 138, pageSize[0] - margin, rowTop + rowHeight, colors.grid, 0.6);
         top += rowHeight;
       });
+        verticalLine(margin + 40, groupTop, top, colors.grid, 0.6);
+        verticalLine(margin + 138, groupTop, top, colors.grid, 0.6);
       acIndex = groupEnd;
     }
 
