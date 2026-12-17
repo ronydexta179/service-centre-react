@@ -130,9 +130,9 @@ export async function createInvoicePdf(invoice) {
     text('SN', margin + 10, top + 9, bold, 9);
     text('ITEM', margin + 55, top + 9, bold, 9);
     text('DESCRIPTION', margin + 190, top + 9, bold, 9);
-    text('QTY', margin + 350, top + 9, bold, 9);
-    text('RATE', margin + 414, top + 9, bold, 9);
-    text('AMOUNT', margin + 475, top + 9, bold, 9);
+    rightText('QTY', margin + 398, top + 9, bold, 9);
+    rightText('RATE', margin + 462, top + 9, bold, 9);
+    rightText('AMOUNT', pageSize[0] - margin - 8, top + 9, bold, 9);
     acColumns.forEach(x => verticalLine(x, top, top + tableHeaderHeight, colors.ink, 0.8));
     line(margin, pageSize[0] - margin, top, colors.ink, 0.8);
     line(margin, pageSize[0] - margin, top + tableHeaderHeight, colors.ink, 0.8);
@@ -178,13 +178,16 @@ export async function createInvoicePdf(invoice) {
     }
 
     const subtotalRowHeight = 42;
-    top += 8;
-    const labelX = margin + 342;
-    text('SUB TOTAL', labelX, top + 8, bold, 9);
+    const subtotalRight = pageSize[0] - margin;
+    const subtotalDivider = subtotalRight - 130;
+    const subtotalLeft = subtotalRight - 205;
+    rightText('SUB TOTAL', subtotalDivider - 8, top + 8, bold, 9);
+    line(subtotalLeft, subtotalRight, top, colors.ink, 0.8);
+    line(subtotalLeft, subtotalRight, top + subtotalRowHeight, colors.ink, 0.8);
+    verticalLine(subtotalLeft, top, top + subtotalRowHeight, colors.ink, 0.8);
+    verticalLine(subtotalDivider, top, top + subtotalRowHeight, colors.ink, 0.8);
+    verticalLine(subtotalRight, top, top + subtotalRowHeight, colors.ink, 0.8);
     rightText(moneyText(invoice.subtotal).replace('KES ', ''), pageSize[0] - margin - 8, top + 8, bold, 9);
-    line(margin, pageSize[0] - margin, top + subtotalRowHeight, colors.ink, 0.8);
-    verticalLine(labelX - 8, top, top + subtotalRowHeight, colors.ink, 0.8);
-    verticalLine(pageSize[0] - margin, top, top + subtotalRowHeight, colors.ink, 0.8);
     top += subtotalRowHeight + 10;
 
     text('NOTE: 1 FREE SERVICE AND MAINTENANCE AFTER 3 MONTHS', margin, top, bold, 9, rgb(0.9, 0.12, 0.12));
