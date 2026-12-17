@@ -205,21 +205,22 @@ export async function createInvoicePdf(invoice) {
       top += Math.max(13, lines.length * 11);
     });
 
-    const acPaymentDetails = [
-      ...(invoice.bankName ? [{ label: 'BANK', value: invoice.bankName }] : []),
-      ...(invoice.payBillNumber ? [{ label: 'PAYBILL', value: invoice.payBillNumber }] : []),
-      ...(invoice.accountNumber ? [{ label: 'ACCOUNT', value: invoice.accountNumber }] : []),
-    ];
-    if (acPaymentDetails.length) {
-      top += 8;
-      text('PAYMENT DETAILS', margin, top, bold, 9);
-      top += 14;
-      acPaymentDetails.forEach((detail) => {
-        text(detail.label, margin, top, bold, 8);
-        text(detail.value, margin + 72, top, regular, 8);
-        top += 13;
-      });
-    }
+    top += 10;
+    const paymentTop = top;
+    const paymentHeight = 72;
+    const paymentMiddle = margin + contentWidth / 2;
+    page.drawRectangle({ x: margin, y: pageSize[1] - paymentTop - paymentHeight, width: contentWidth, height: paymentHeight, borderColor: colors.ink, borderWidth: 0.8 });
+    verticalLine(paymentMiddle, paymentTop, paymentTop + paymentHeight, colors.ink, 0.8);
+    text('PAYMENT DETAILS', margin + 8, paymentTop + 8, bold, 9);
+    text('PAYBILL', margin + 8, paymentTop + 32, bold, 8);
+    text('247247', margin + 72, paymentTop + 32, regular, 8);
+    text('ACCOUNT', margin + 8, paymentTop + 48, bold, 8);
+    text('113221', margin + 72, paymentTop + 48, regular, 8);
+    text('GOOGA SERVICE', margin + 8, paymentTop + 62, bold, 8);
+    text('EQUITY BANK', paymentMiddle + 8, paymentTop + 32, bold, 8);
+    text('ACCOUNT', paymentMiddle + 8, paymentTop + 48, bold, 8);
+    text('1290287994125', paymentMiddle + 72, paymentTop + 48, regular, 8);
+    text('GOOGA SERVICE', paymentMiddle + 8, paymentTop + 62, bold, 8);
 
     document.getPages().forEach((currentPage, index, pages) => {
       const label = `Page ${index + 1} of ${pages.length}`;
