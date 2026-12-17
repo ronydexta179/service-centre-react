@@ -136,6 +136,7 @@ export async function createInvoicePdf(invoice) {
       text('QTY', margin + 348, top + 9, bold, 8);
       text('RATE', margin + 414, top + 9, bold, 8);
       text('AMOUNT', margin + 478, top + 9, bold, 8);
+      acColumns.slice(1, -1).forEach(x => verticalLine(x, top, top + tableHeaderHeight, colors.grid, 0.6));
       line(margin, pageSize[0] - margin, top + tableHeaderHeight, colors.teal, 1.2);
       line(margin, pageSize[0] - margin, top, colors.grid, 0.8);
       top += tableHeaderHeight;
@@ -180,6 +181,7 @@ export async function createInvoicePdf(invoice) {
         acLeftText(moneyText(item.unitPrice).replace('KES ', ''), margin + 414, rowTop + 8, 48);
         const amount = Math.round(Number(item.quantity) * Number(item.unitPrice) * 100) / 100;
         acLeftText(moneyText(amount).replace('KES ', ''), margin + 478, rowTop + 8, 61);
+        acColumns.slice(1, -1).forEach(x => verticalLine(x, rowTop, rowTop + rowHeight, colors.grid, 0.6));
         line(margin, pageSize[0] - margin, rowTop + rowHeight, colors.grid, 0.6);
         top += rowHeight;
       });
