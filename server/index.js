@@ -193,16 +193,38 @@ const acSurveySchema = new mongoose.Schema({
 const AcSurvey = mongoose.model('AcSurvey', acSurveySchema);
 
 const receiveNoteSchema = new mongoose.Schema({
-  location: { type: String, required: true, trim: true },
+  location: { type: String, trim: true, default: '' },
+  fromWhere: { type: String, required: true, trim: true, default: '' },
+  toWhere: { type: String, required: true, trim: true, default: '' },
   deliveryDate: { type: String, required: true, match: /^\d{4}-\d{2}-\d{2}$/ },
-  item: { type: String, required: true, trim: true },
-  model: { type: String, required: true, trim: true },
-  serial: { type: String, required: true, trim: true },
+  item: { type: String, trim: true, default: '' },
+  model: { type: String, trim: true, default: '' },
+  serial: { type: String, trim: true, default: '' },
+  items: [{
+    type: { type: String, required: true, trim: true },
+    model: { type: String, required: true, trim: true },
+    serial: { type: String, required: true, trim: true },
+  }],
   createdBy: { type: String, default: '', trim: true },
   updatedBy: { type: String, default: '', trim: true },
 }, { timestamps: true, versionKey: false });
 
+receiveNoteSchema.pre('validate', function normalizeDeliveryItems() {
+  if ((!Array.isArray(this.items) || this.items.length === 0) && this.item && this.model && this.serial) {
+    this.items = [{ type: this.item, model: this.model, serial: this.serial }];
+  }
+  if (!this.fromWhere && this.location) this.fromWhere = this.location;
+  if (!this.toWhere && this.location) this.toWhere = this.location;
+});
+
 const ReceiveNote = mongoose.model('ReceiveNote', receiveNoteSchema);
+
+const deliveryLocationSchema = new mongoose.Schema({
+  name: { type: String, required: true, trim: true, maxlength: 160 },
+  normalizedName: { type: String, required: true, trim: true, unique: true, index: true },
+}, { timestamps: true, versionKey: false });
+
+const DeliveryLocation = mongoose.model('DeliveryLocation', deliveryLocationSchema);
 
 const invoiceLineSchema = new mongoose.Schema({
   model: { type: String, trim: true, maxlength: 120, default: '' },
@@ -496,7 +518,7 @@ app.delete('/api/item-types/:name', route(async (req, res) => {
   const [serviceRecord, appliance, receiveNote] = await Promise.all([
     ServiceRecord.exists({ itemType: { $regex: pattern } }),
     HomeAppliance.exists({ item: { $regex: pattern } }),
-    ReceiveNote.exists({ item: { $regex: pattern } }),
+    ReceiveNote.exists({ $or: [{ item: { $regex: pattern } }, { 'items.type': { $regex: pattern } }] }),
   ]);
   if (serviceRecord || appliance || receiveNote) {
     return res.status(409).json({ error: 'This item type is used by existing records and cannot be deleted.' });
@@ -688,9 +710,61 @@ registerCrudRoutes('/api/calls', CallRecord, ['callerName', 'recordedDate', 'rec
 registerCrudRoutes('/api/ac-surveys', AcSurvey, ['clientName', 'clientContact', 'clientEmail', 'siteLocation', 'surveyDate', 'surveyTime', 'visitDate', 'visitTime', 'acType', 'capacity', 'units', 'surveyNotes', 'requirements', 'status'], 'ac-surveys:changed', 'AC survey', {
   backupEntityType: 'acSurvey',
 });
-registerCrudRoutes('/api/receive-notes', ReceiveNote, ['location', 'deliveryDate', 'item', 'model', 'serial'], 'receive-notes:changed', 'Delivery note', {
+registerCrudRoutes('/api/receive-notes', ReceiveNote, ['location', 'fromWhere', 'toWhere', 'deliveryDate', 'item', 'model', 'serial', 'items'], 'receive-notes:changed', 'Delivery note', {
   backupEntityType: 'receiveNote',
 });
+app.get('/api/delivery-locations', route(async (_req, res) => {
+  const [stored, usedFrom, usedTo, usedLegacy] = await Promise.all([
+    DeliveryLocation.find().sort({ name: 1 }).select('name').lean(),
+    ReceiveNote.distinct('fromWhere'),
+    ReceiveNote.distinct('toWhere'),
+    ReceiveNote.distinct('location'),
+  ]);
+  const locations = new Map();
+  for (const value of [...stored.map(({ name }) => name), ...usedFrom, ...usedTo, ...usedLegacy]) {
+    const name = typeof value === 'string' ? value.trim() : '';
+    if (name && !locations.has(name.toLowerCase())) locations.set(name.toLowerCase(), name);
+  }
+  res.json([...locations.values()].sort((a, b) => a.localeCompare(b)));
+}));
+
+app.post('/api/delivery-locations', route(async (req, res) => {
+  const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
+  if (!name) return res.status(400).json({ error: 'Location is required.' });
+  if (name.length > 160) return res.status(400).json({ error: 'Location must be 160 characters or fewer.' });
+  const normalizedName = name.toLowerCase();
+  const existing = await DeliveryLocation.findOne({ normalizedName });
+  if (existing) return res.json({ name: existing.name });
+  let location;
+  try {
+    location = await DeliveryLocation.create({ name, normalizedName });
+  } catch (error) {
+    if (error.code !== 11000) throw error;
+    location = await DeliveryLocation.findOne({ normalizedName });
+    if (!location) throw error;
+  }
+  io.emit('delivery-locations:changed');
+  res.status(201).json({ name: location.name });
+}));
+
+app.delete('/api/delivery-locations/:name', route(async (req, res) => {
+  const name = typeof req.params.name === 'string' ? req.params.name.trim() : '';
+  if (!name) return res.status(400).json({ error: 'Location is required.' });
+  const pattern = exactMatchPattern(name);
+  if (await ReceiveNote.exists({
+    $or: [
+      { fromWhere: { $regex: pattern } },
+      { toWhere: { $regex: pattern } },
+      { location: { $regex: pattern } },
+    ],
+  })) {
+    return res.status(409).json({ error: 'This location is used by existing delivery notes and cannot be deleted.' });
+  }
+  const deleted = await DeliveryLocation.findOneAndDelete({ normalizedName: name.toLowerCase() });
+  if (!deleted) return res.status(404).json({ error: 'Location not found.' });
+  io.emit('delivery-locations:changed');
+  res.status(204).end();
+}));
 app.get('/api/store-repair-categories', route(async (_req, res) => {
   const [stored, used] = await Promise.all([
     StoreRepairCategory.find().select('name').lean(),

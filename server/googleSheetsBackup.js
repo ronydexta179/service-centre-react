@@ -39,8 +39,13 @@ const sheetDefinitions = {
   },
   receiveNote: {
     title: 'Delivery Notes',
-    columns: ['Mongo ID', 'Location', 'Date of Delivery', 'Item', 'Model', 'Serial'],
-    values: (id, record) => [id, record.location, record.deliveryDate, record.item, record.model, record.serial],
+    columns: ['Mongo ID', 'From', 'To', 'Date of Delivery', 'Items'],
+    values: (id, record) => {
+      const items = Array.isArray(record.items) && record.items.length
+        ? record.items.map(item => `${item.type} | ${item.model} | ${item.serial}`).join(' / ')
+        : `${record.item || ''} | ${record.model || ''} | ${record.serial || ''}`;
+      return [id, record.fromWhere || record.location || '', record.toWhere || record.location || '', record.deliveryDate, items];
+    },
   },
   storeRepair: {
     title: 'Store Repairs',

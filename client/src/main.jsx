@@ -149,6 +149,7 @@ function App(){
  const [records,setRecords]=useState([]);
  const [itemTypes,setItemTypes]=useState([]);
  const [storeCategories,setStoreCategories]=useState([]);
+  const [deliveryLocations,setDeliveryLocations]=useState([]);
  const [deletingRecordIds,setDeletingRecordIds]=useState(()=>new Set());
  const deletingRecordIdsRef=useRef(new Set());
  const [pettyCashEntries,setPettyCashEntries]=useState([]);
@@ -188,7 +189,7 @@ function App(){
  });},[]);
  useEffect(()=>{if(!mobileNav)return;const closeOnOutsideClick=(event)=>{if(!(event.target instanceof Element)||!event.target.closest('.sidebar.open, .mobile-menu'))setMobileNav(false);};const closeOnEscape=event=>{if(event.key==='Escape')setMobileNav(false);};document.addEventListener('pointerdown',closeOnOutsideClick);document.addEventListener('keydown',closeOnEscape);return()=>{document.removeEventListener('pointerdown',closeOnOutsideClick);document.removeEventListener('keydown',closeOnEscape);};},[mobileNav]);
  useEffect(()=>{
-  if(!user){setRecords([]);setItemTypes([]);deletingRecordIdsRef.current=new Set();setDeletingRecordIds(new Set());setPettyCashEntries([]);setPettyCashFundLoads([]);setAppliances([]);setStoreRepairs([]);setReceiveNotes([]);setCalls([]);setAcSurveys([]);setInvoices([]);setPettyCashLoading(false);setPettyCashFundLoadsLoading(false);setAppliancesLoading(false);setStoreRepairsLoading(false);setReceiveNotesLoading(false);setCallsLoading(false);setAcSurveysLoading(false);setInvoicesLoading(false);setLoading(false);return;}
+  if(!user){setRecords([]);setItemTypes([]);setDeliveryLocations([]);deletingRecordIdsRef.current=new Set();setDeletingRecordIds(new Set());setPettyCashEntries([]);setPettyCashFundLoads([]);setAppliances([]);setStoreRepairs([]);setReceiveNotes([]);setCalls([]);setAcSurveys([]);setInvoices([]);setPettyCashLoading(false);setPettyCashFundLoadsLoading(false);setAppliancesLoading(false);setStoreRepairsLoading(false);setReceiveNotesLoading(false);setCallsLoading(false);setAcSurveysLoading(false);setInvoicesLoading(false);setLoading(false);return;}
   let active=true;
   let socket;
   const sessionRefreshTimer=window.setInterval(async()=>{
@@ -231,6 +232,7 @@ function App(){
   const loadAppliances=loadResource('/api/appliances',setAppliances,setAppliancesLoading,'home appliances');
   const loadStoreRepairs=loadResource('/api/store-repairs',setStoreRepairs,setStoreRepairsLoading,'store repair items');
   const loadReceiveNotes=loadResource('/api/receive-notes',setReceiveNotes,setReceiveNotesLoading,'delivery notes');
+  const loadDeliveryLocations=loadResource('/api/delivery-locations',setDeliveryLocations,()=>{},'delivery locations');
   const loadCalls=loadResource('/api/calls',setCalls,setCallsLoading,'calls');
   const loadAcSurveys=loadResource('/api/ac-surveys',setAcSurveys,setAcSurveysLoading,'AC surveys');
   const loadInvoices=loadResource('/api/invoices',setInvoices,setInvoicesLoading,'invoices');
@@ -241,6 +243,7 @@ function App(){
   loadAppliances();
   loadStoreRepairs();
   loadReceiveNotes();
+  loadDeliveryLocations();
   loadCalls();
   loadAcSurveys();
   loadInvoices();
@@ -255,6 +258,7 @@ function App(){
    socket.on('appliances:changed',loadAppliances);
    socket.on('store-repairs:changed',loadStoreRepairs);
    socket.on('receive-notes:changed',loadReceiveNotes);
+   socket.on('delivery-locations:changed',loadDeliveryLocations);
    socket.on('calls:changed',loadCalls);
    socket.on('ac-surveys:changed',loadAcSurveys);
    socket.on('invoices:changed',loadInvoices);
@@ -284,6 +288,17 @@ function App(){
   await apiRequest(user,`/api/store-repair-categories/${encodeURIComponent(name)}`,{method:'DELETE'});
   setStoreCategories(current=>current.filter(type=>type.toLowerCase()!==name.toLowerCase()));
   notify(`Category "${name}" deleted.`);
+  return true;
+ };
+ const createDeliveryLocation=async(name)=>{
+  const created=await apiRequest(user,'/api/delivery-locations',{method:'POST',body:{name}});
+  setDeliveryLocations(current=>Array.from(new Map([...current,created.name].map(location=>[location.toLowerCase(),location])).values()).sort((first,second)=>first.localeCompare(second)));
+  return created.name;
+ };
+ const deleteDeliveryLocation=async(name)=>{
+  await apiRequest(user,`/api/delivery-locations/${encodeURIComponent(name)}`,{method:'DELETE'});
+  setDeliveryLocations(current=>current.filter(location=>location.toLowerCase()!==name.toLowerCase()));
+  notify(`Location "${name}" deleted.`);
   return true;
  };
  const setRecordDeleting=(id,deleting)=>{
@@ -438,7 +453,7 @@ function App(){
     {page==='acTeam'&&<ACTeamPage surveys={acSurveys} loading={acSurveysLoading} invoices={invoices} invoicesLoading={invoicesLoading} onSaveSurvey={(survey,id)=>saveResource('/api/ac-surveys','AC survey',survey,id)} onDeleteSurvey={id=>removeResource('/api/ac-surveys','AC survey',id)} onSaveInvoice={saveInvoice} onUpdateInvoicePayment={updateInvoicePayment}/>}
     {page==='appliances'&&<AppliancesPage entries={appliances} itemTypes={itemTypes} onCreateItemType={createItemType} onDeleteItemType={deleteItemType} loading={appliancesLoading} onSave={(entry,id)=>saveResource('/api/appliances','Home appliance entry',entry,id)} onDelete={id=>removeResource('/api/appliances','Home appliance entry',id)} onBulkSave={(data,id)=>bulkSaveResource('/api/appliances',data,id)}/>}
     {page==='storeRepairs'&&<StoreRepairsPage entries={storeRepairs} categories={storeCategories} onCreateCategory={createStoreCategory} onDeleteCategory={deleteStoreCategory} loading={storeRepairsLoading} onExit={()=>setPage('dashboard')} onSave={(entry,id)=>saveResource('/api/store-repairs','Store repair item',entry,id)} onDelete={id=>removeResource('/api/store-repairs','Store repair item',id)} onBulkSave={(data,id)=>bulkSaveResource('/api/store-repairs',data,id)}/>}
-    {page==='receiveNotes'&&<DeliveryNotesPage entries={receiveNotes} itemTypes={itemTypes} onCreateItemType={createItemType} onDeleteItemType={deleteItemType} loading={receiveNotesLoading} onSave={(note,id)=>saveResource('/api/receive-notes','Delivery note',note,id)} onDelete={id=>removeResource('/api/receive-notes','Delivery note',id)} onBulkSave={(data,id)=>bulkSaveResource('/api/receive-notes',data,id)}/>}
+    {page==='receiveNotes'&&<DeliveryNotesPage entries={receiveNotes} itemTypes={itemTypes} deliveryLocations={deliveryLocations} onCreateItemType={createItemType} onDeleteItemType={deleteItemType} onCreateDeliveryLocation={createDeliveryLocation} onDeleteDeliveryLocation={deleteDeliveryLocation} loading={receiveNotesLoading} onSave={(note,id)=>saveResource('/api/receive-notes','Delivery note',note,id)} onDelete={id=>removeResource('/api/receive-notes','Delivery note',id)} onBulkSave={(data,id)=>bulkSaveResource('/api/receive-notes',data,id)}/>}
     {page==='pendingCalls'&&<CallsPage calls={calls} loading={callsLoading} view="pending" onSave={(call,id)=>saveResource('/api/calls','Call',call,id)} onDelete={id=>removeResource('/api/calls','Call',id)}/>}
     {page==='reports'&&<Reports records={records} appliances={appliances} invoices={invoices} pettyCashEntries={pettyCashEntries} pettyCashFundLoads={pettyCashFundLoads} receiveNotes={receiveNotes} calls={calls} loading={loading} appliancesLoading={appliancesLoading} invoicesLoading={invoicesLoading} pettyCashLoading={pettyCashLoading} fundLoadsLoading={pettyCashFundLoadsLoading} receiveNotesLoading={receiveNotesLoading} callsLoading={callsLoading}/>}
     {editing&&page!=='new'&&<RecordForm initial={editing} itemTypes={itemTypes} onCreateItemType={createItemType} onDeleteItemType={deleteItemType} onSave={saveRecord} onCancel={()=>setEditing(null)} overlay/>}
@@ -1443,39 +1458,64 @@ function StoreRepairsPage({entries,categories=[],onCreateCategory,onDeleteCatego
  </div>;
 }
 
-function DeliveryNotesPage({entries,itemTypes=[],onCreateItemType,onDeleteItemType,loading,onSave,onDelete,onBulkSave,readOnly=false}){
- const emptyForm=()=>({location:'',deliveryDate:today(),item:'',model:'',serial:''});
+function DeliveryNotesPage({entries,itemTypes=[],deliveryLocations=[],onCreateItemType,onDeleteItemType,onCreateDeliveryLocation,onDeleteDeliveryLocation,loading,onSave,onDelete,onBulkSave,readOnly=false}){
+ const emptyForm=()=>({fromWhere:'',toWhere:'',deliveryDate:today(),items:[{type:'',model:'',serial:''}]});
  const [form,setForm]=useState(emptyForm);
  const [editingId,setEditingId]=useState(null);
  const [busy,setBusy]=useState(false);
  const [search,setSearch]=useState('');
  const [sort,setSort]=useState('newest');
  const term=search.trim().toLowerCase();
- const locations=Array.from(new Set(entries.map(entry=>entry.location?.trim()).filter(Boolean)));
- const deliveryTypes=Array.from(new Map([...itemTypes,...entries.map(entry=>entry.item||'')].map(type=>type.trim()).filter(Boolean).map(type=>[type.toLowerCase(),type])).values()).sort((a,b)=>a.localeCompare(b));
- const filteredEntries=entries.filter(entry=>!term||[entry.location,entry.deliveryDate,entry.item,entry.model,entry.serial].some(value=>String(value??'').toLowerCase().includes(term)));
+ const getDeliveryItems=entry=>Array.isArray(entry.items)&&entry.items.length?entry.items:(entry.item||entry.model||entry.serial?[{type:entry.item||'',model:entry.model||'',serial:entry.serial||''}]:[]);
+ const deliveryTypes=Array.from(new Map([...itemTypes,...entries.flatMap(entry=>getDeliveryItems(entry).map(item=>item.type)),...entries.map(entry=>entry.item||'')].map(type=>String(type||'').trim()).filter(Boolean).map(type=>[type.toLowerCase(),type])).values()).sort((a,b)=>a.localeCompare(b));
+ const filteredEntries=entries.filter(entry=>!term||[entry.fromWhere,entry.toWhere,entry.location,entry.deliveryDate,...getDeliveryItems(entry).flatMap(item=>[item.type,item.model,item.serial])].some(value=>String(value??'').toLowerCase().includes(term)));
  const sortedEntries=[...filteredEntries].sort((a,b)=>sort==='oldest'?String(a.deliveryDate).localeCompare(String(b.deliveryDate)):String(b.deliveryDate).localeCompare(String(a.deliveryDate)));
  const reset=()=>{setForm(emptyForm());setEditingId(null);};
  const change=(field,value)=>setForm(current=>({...current,[field]:value}));
+ const updateItem=(index,field,value)=>setForm(current=>({...current,items:current.items.map((item,itemIndex)=>itemIndex===index?{...item,[field]:value}:item)}));
+ const addItem=()=>setForm(current=>({...current,items:[...current.items,{type:'',model:'',serial:''}]}));
+ const removeItem=index=>setForm(current=>({...current,items:current.items.filter((_,itemIndex)=>itemIndex!==index)}));
  const submit=async(event)=>{
   event.preventDefault();
   setBusy(true);
-  const saved=await onSave({...form,location:form.location.trim(),item:form.item.trim(),model:form.model.trim(),serial:form.serial.trim()},editingId);
+  const items=form.items.map(item=>({type:item.type.trim(),model:item.model.trim(),serial:item.serial.trim()}));
+  const saved=await onSave({
+   fromWhere:form.fromWhere.trim(),
+   toWhere:form.toWhere.trim(),
+   deliveryDate:form.deliveryDate,
+   items,
+   item:items[0]?.type||'',
+   model:items[0]?.model||'',
+   serial:items[0]?.serial||'',
+  },editingId);
   if(saved)reset();
   setBusy(false);
  };
  const edit=entry=>{
   setEditingId(entry.id);
-  setForm({location:entry.location,deliveryDate:entry.deliveryDate,item:entry.item,model:entry.model,serial:entry.serial});
+  const items=getDeliveryItems(entry);
+  setForm({
+   fromWhere:entry.fromWhere||entry.location||'',
+   toWhere:entry.toWhere||entry.location||'',
+   deliveryDate:entry.deliveryDate,
+   items:items.length?items.map(item=>({...item})):[{type:'',model:'',serial:''}],
+  });
  };
  const formElement=<form className="panel data-form" onSubmit={submit}>
   <div className="data-form-grid">
-   <LocationField locations={locations} value={form.location} onChange={value=>change('location',value)}/>
-   <Field label="Date of delivery *"><input type="date" required value={form.deliveryDate} onChange={event=>change('deliveryDate',event.target.value)}/></Field>
-   <ItemTypeField itemTypes={deliveryTypes} value={form.item} onChange={value=>change('item',value)} onCreateItemType={onCreateItemType} onDeleteItemType={onDeleteItemType} fieldLabel="Type *" showDelete={false}/>
-   <Field label="Model *"><input required maxLength="120" value={form.model} onChange={event=>change('model',event.target.value)} placeholder="Model number"/></Field>
-   <Field label="Serial *"><input required maxLength="120" value={form.serial} onChange={event=>change('serial',event.target.value)} placeholder="Serial number"/></Field>
-   {isTvItem(form.item)&&<LabelScanButton onResult={({model,serial})=>setForm(current=>({...current,...(model&&{model}),...(serial&&{serial})}))}/>}
+   <ItemTypeField itemTypes={deliveryLocations} value={form.fromWhere} onChange={value=>change('fromWhere',value)} onCreateItemType={onCreateDeliveryLocation} onDeleteItemType={onDeleteDeliveryLocation} fieldLabel="From where *" noun="location"/>
+   <ItemTypeField itemTypes={deliveryLocations} value={form.toWhere} onChange={value=>change('toWhere',value)} onCreateItemType={onCreateDeliveryLocation} onDeleteItemType={onDeleteDeliveryLocation} fieldLabel="To where *" noun="location"/>
+   <Field label="Date delivered *" wide><input className="delivery-date-input" type="date" required value={form.deliveryDate} onChange={event=>change('deliveryDate',event.target.value)}/></Field>
+  </div>
+  <div className="delivery-items-section">
+   <div className="delivery-items-heading"><div><strong>Delivered items</strong><span>Type, model, and serial number</span></div><button type="button" className="secondary" onClick={addItem}><Plus size={15}/> Add item</button></div>
+   <div className="delivery-item-list">{form.items.map((item,index)=><div className="delivery-item-row" key={index}>
+    <ItemTypeField itemTypes={deliveryTypes} value={item.type} onChange={value=>updateItem(index,'type',value)} onCreateItemType={onCreateItemType} onDeleteItemType={onDeleteItemType} fieldLabel={`Type ${index+1} *`} noun="item type"/>
+    <Field label={`Model ${index+1} *`}><input required maxLength="120" value={item.model} onChange={event=>updateItem(index,'model',event.target.value)} placeholder="Model number"/></Field>
+    <Field label={`Serial ${index+1} *`}><input required maxLength="120" value={item.serial} onChange={event=>updateItem(index,'serial',event.target.value)} placeholder="Serial number"/></Field>
+    {isTvItem(item.type)&&<LabelScanButton onResult={({model,serial})=>setForm(current=>({...current,items:current.items.map((row,rowIndex)=>rowIndex===index?{...row,...(model&&{model}),...(serial&&{serial})}:row)}))}/>}
+    <button type="button" className="icon-btn danger delivery-item-remove" title="Remove delivered item" aria-label="Remove delivered item" disabled={form.items.length===1} onClick={()=>removeItem(index)}><Trash2 size={16}/></button>
+   </div>)}</div>
   </div>
   <div className="form-actions"><span className="muted tiny">All delivery note details are required.</span><div className="data-form-actions">{editingId&&<button className="secondary" type="button" onClick={reset}>Cancel</button>}<button className="primary" disabled={busy}>{busy?'Saving…':editingId?'Save changes':'Add delivery note'}</button></div></div>
  </form>;
@@ -1484,10 +1524,13 @@ function DeliveryNotesPage({entries,itemTypes=[],onCreateItemType,onDeleteItemTy
   {onBulkSave&&<BulkRecordTools config={BULK_RECORD_CONFIGS.deliveryNote} records={entries} onSave={onBulkSave}/>}
   {!readOnly&&(editingId?<Overlay title="Edit delivery note" onClose={reset}>{formElement}</Overlay>:formElement)}
   <div className="panel table-panel data-table">
-   <div className="table-toolbar">{readOnly?<RegisterFilters search={search} setSearch={setSearch} sort={sort} setSort={setSort} placeholder="Search location, item, model, serial…" sortOptions={[{value:'newest',label:'Newest delivery first'},{value:'oldest',label:'Oldest delivery first'}]}/>:<><strong>Delivery notes</strong><span className="muted">{entries.length} records</span></>}</div>
+   <div className="table-toolbar">{readOnly?<RegisterFilters search={search} setSearch={setSearch} sort={sort} setSort={setSort} placeholder="Search location, type, model, serial…" sortOptions={[{value:'newest',label:'Newest delivery first'},{value:'oldest',label:'Oldest delivery first'}]}/>:<><strong>Delivery notes</strong><span className="muted">{entries.length} records</span></>}</div>
    {loading?<div className="empty">Loading delivery notes…</div>:sortedEntries.length===0?<Empty text={entries.length?'No matching delivery notes.':'No delivery notes yet.'}/>:
-    <div className="table-scroll"><table className="receive-note-table"><thead><tr><th>Location</th><th>Date of delivery</th><th>Item</th><th>Model</th><th>Serial</th><th>Registered by</th><th>Updated by</th>{!readOnly&&<th>Actions</th>}</tr></thead><tbody>
-    {sortedEntries.map(entry=><tr key={entry.id}><td>{entry.location}</td><td>{fmt(entry.deliveryDate)}</td><td>{entry.item}</td><td><strong>{entry.model}</strong></td><td>{entry.serial}</td><td>{entry.createdBy||'—'}</td><td>{entry.updatedBy||'—'}</td>{!readOnly&&<td><div className="action-buttons"><button className="icon-btn" title="Edit delivery note" onClick={()=>edit(entry)}><Settings size={16}/></button><button className="icon-btn danger" title="Delete delivery note" onClick={()=>onDelete(entry.id)}><Trash2 size={16}/></button></div></td>}</tr>)}
+    <div className="table-scroll"><table className="receive-note-table"><thead><tr><th>Date delivered</th><th>From</th><th>To</th><th>Delivered items</th><th>Registered by</th><th>Updated by</th>{!readOnly&&<th>Actions</th>}</tr></thead><tbody>
+    {sortedEntries.map(entry=>{
+     const items=getDeliveryItems(entry);
+     return <tr key={entry.id}><td><strong className="delivery-date-cell">{fmt(entry.deliveryDate)}</strong></td><td>{entry.fromWhere||entry.location||'—'}</td><td>{entry.toWhere||entry.location||'—'}</td><td><div className="delivery-item-summary">{items.map((item,index)=><div key={index}><strong>{item.type||'—'}</strong><span>{item.model||'—'} · {item.serial||'—'}</span></div>)}</div></td><td>{entry.createdBy||'—'}</td><td>{entry.updatedBy||'—'}</td>{!readOnly&&<td><div className="action-buttons"><button className="icon-btn" title="Edit delivery note" onClick={()=>edit(entry)}><Settings size={16}/></button><button className="icon-btn danger" title="Delete delivery note" onClick={()=>onDelete(entry.id)}><Trash2 size={16}/></button></div></td>}</tr>;
+    })}
     </tbody></table></div>}
    <div className="table-foot">Showing {sortedEntries.length} of {entries.length} delivery notes</div>
   </div>
@@ -1964,7 +2007,10 @@ function ReportBreakdown({title,unit,groups,loading}){
 
 function DeliveryReportTable({records,loading}){
  return <div className="panel report-table appliance-report-panel">
-  {loading?<div className="empty">Loading delivery notes…</div>:records.length===0?<Empty text="No delivery notes in this period."/>:<div className="table-scroll"><table><thead><tr><th>Date</th><th>Item</th><th>Model</th><th>Serial</th><th>Location</th></tr></thead><tbody>{records.map(entry=><tr key={entry.id}><td>{fmt(entry.deliveryDate)}</td><td>{entry.item||'Uncategorized'}</td><td>{entry.model}</td><td>{entry.serial}</td><td>{entry.location}</td></tr>)}</tbody></table></div>}
+  {loading?<div className="empty">Loading delivery notes…</div>:records.length===0?<Empty text="No delivery notes in this period."/>:<div className="table-scroll"><table><thead><tr><th>Date delivered</th><th>From</th><th>To</th><th>Type</th><th>Model</th><th>Serial</th></tr></thead><tbody>{records.flatMap(entry=>{
+   const items=Array.isArray(entry.items)&&entry.items.length?entry.items:(entry.item||entry.model||entry.serial?[{type:entry.item||'Uncategorized',model:entry.model||'',serial:entry.serial||''}]:[]);
+   return items.map((item,index)=><tr key={`${entry.id}-${index}`}><td><strong>{fmt(entry.deliveryDate)}</strong></td><td>{entry.fromWhere||entry.location||'—'}</td><td>{entry.toWhere||entry.location||'—'}</td><td>{item.type||'Uncategorized'}</td><td>{item.model}</td><td>{item.serial}</td></tr>);
+  })}</tbody></table></div>}
  </div>;
 }
 

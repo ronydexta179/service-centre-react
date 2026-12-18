@@ -58,9 +58,10 @@ export const BULK_RECORD_CONFIGS = {
   label: 'Delivery notes',
   defaults: {},
   fields: [
-   textField('location', 'Location *', true),
-   textField('deliveryDate', 'Delivery date *', true, 'date'),
-   textField('item', 'Item *', true),
+   textField('fromWhere', 'From where *', true),
+   textField('toWhere', 'To where *', true),
+   textField('deliveryDate', 'Date delivered *', true, 'date'),
+   textField('item', 'Type *', true),
    textField('model', 'Model *', true),
    textField('serial', 'Serial *', true),
   ],

@@ -188,6 +188,20 @@
 @media(max-width:560px){.finance-summary{grid-template-columns:1fr}}
 @media(max-width:560px){.finance-link-card{align-items:flex-start;flex-wrap:wrap}.finance-link-card .secondary{width:100%}}
 .receive-note-table{min-width:980px}
+.delivery-date-input{max-width:220px;font-weight:800;color:#167c78}
+.delivery-items-section{display:grid;gap:12px;margin-top:20px;padding-top:18px;border-top:1px solid #edf0f3}
+.delivery-items-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.delivery-items-heading>div{display:grid;gap:3px}
+.delivery-items-heading strong{color:#34495d;font-size:12px}
+.delivery-items-heading span{color:#8996a3;font-size:10px}
+.delivery-item-list{display:grid;gap:9px}
+.delivery-item-row{display:grid;grid-template-columns:minmax(150px,1fr) minmax(150px,1fr) minmax(150px,1fr) 32px;align-items:end;gap:10px;padding:12px;border:1px solid #e8edef;border-radius:8px;background:#fbfcfc}
+.delivery-item-remove{margin-bottom:1px}
+.delivery-date-cell{display:inline-block;color:#167c78;font-size:13px}
+.delivery-item-summary{display:grid;gap:6px;min-width:220px}
+.delivery-item-summary>div{display:grid;grid-template-columns:minmax(90px,.7fr) minmax(150px,1.3fr);gap:8px}
+.delivery-item-summary strong{color:#34495d}
+.delivery-item-summary span{color:#647689}
 .petty-cash-actions{display:flex;align-items:center;gap:8px}
 .petty-cash-entry-form{border:0;box-shadow:none;padding:4px 0 0}
 .petty-cash-entry-intro{display:flex;align-items:center;gap:12px;padding:4px 0 18px;margin-bottom:20px;border-bottom:1px solid #edf0f3}
@@ -200,7 +214,7 @@
 .register-filter-controls{display:flex;align-items:center;justify-content:space-between;gap:12px;flex:1;min-width:0}
 .register-filter-controls .search-box{max-width:470px;min-width:150px}
 @media(max-width:560px){.register-filter-controls{width:100%;align-items:stretch;flex-direction:column}.register-filter-controls .search-box{max-width:none;min-width:0}.register-filter-controls .sort-select{justify-content:flex-end}}
-@media(max-width:560px){.data-form{padding:19px 15px}.data-form-grid{grid-template-columns:1fr}.data-form-grid .field.wide{grid-column:auto}.data-form .form-actions{align-items:flex-start;flex-direction:column}.data-form-actions{width:100%}.data-form-actions .primary,.data-form-actions .secondary{flex:1}}
+@media(max-width:560px){.data-form{padding:19px 15px}.data-form-grid{grid-template-columns:1fr}.data-form-grid .field.wide{grid-column:auto}.data-form .form-actions{align-items:flex-start;flex-direction:column}.data-form-actions{width:100%}.data-form-actions .primary,.data-form-actions .secondary{flex:1}.delivery-item-row{grid-template-columns:1fr}.delivery-item-remove{justify-self:end}.delivery-items-heading{align-items:flex-end}.delivery-date-input{max-width:none}}
 @media(max-width:560px){.petty-cash-summary{grid-template-columns:1fr}}
 @media(max-width:560px){.petty-cash-actions{width:100%}.petty-cash-actions button{flex:1;justify-content:center;padding:11px 9px}}
 @media(max-width:560px){.ledger-detail-grid{grid-template-columns:1fr}.ledger-detail-grid .wide{grid-column:auto}.ledger-detail-view .form-actions{align-items:flex-start;flex-direction:column}}
