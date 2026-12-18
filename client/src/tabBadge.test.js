@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
-import { setSelectedTabBadge } from './tabBadge.js';
+import { setSelectedTabBadge, showSelectedTabBadge } from './tabBadge.js';
 
 test('updates the count title and uses the correct favicon type, including zero and large counts', () => {
  const favicon={ type:'image/svg+xml', href:'/favicon.svg' };
@@ -30,6 +30,39 @@ test('updates the count title and uses the correct favicon type, including zero 
 
   setSelectedTabBadge('Dashboard', undefined);
   assert.equal(document.title, 'Dashboard - Service Centre');
+  assert.equal(favicon.type, 'image/svg+xml');
+  assert.equal(favicon.href, '/favicon.svg');
+ }finally{
+  globalThis.document=previousDocument;
+ }
+});
+
+test('hides the badge after five seconds and cancels stale timers', (t) => {
+ t.mock.timers.enable({apis:['setTimeout']});
+ const favicon={type:'image/svg+xml',href:'/favicon.svg'};
+ const previousDocument=globalThis.document;
+ globalThis.document={
+  title:'',
+  querySelector:()=>favicon,
+  createElement:()=>({
+   getContext:()=>({beginPath(){},arc(){},fill(){},fillText(){}}),
+   toDataURL:()=> 'data:image/png;base64,test',
+  }),
+ };
+ try{
+  const cancel=showSelectedTabBadge('Pending calls', 12);
+  t.mock.timers.tick(4999);
+  assert.equal(document.title, '(12) Pending calls - Service Centre');
+  assert.equal(favicon.type, 'image/png');
+
+  cancel();
+  showSelectedTabBadge('Delivery notes', 3);
+  t.mock.timers.tick(1);
+  assert.equal(document.title, '(3) Delivery notes - Service Centre');
+  t.mock.timers.tick(4998);
+  assert.equal(document.title, '(3) Delivery notes - Service Centre');
+  t.mock.timers.tick(1);
+  assert.equal(document.title, 'Delivery notes - Service Centre');
   assert.equal(favicon.type, 'image/svg+xml');
   assert.equal(favicon.href, '/favicon.svg');
  }finally{

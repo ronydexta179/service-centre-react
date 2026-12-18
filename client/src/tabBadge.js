@@ -32,3 +32,10 @@ export function setSelectedTabBadge(activeLabel, count) {
  favicon.type='image/png';
  favicon.href=canvas.toDataURL('image/png');
 }
+
+export function showSelectedTabBadge(activeLabel, count) {
+ setSelectedTabBadge(activeLabel, count);
+ if(count == null)return;
+ const timeout=setTimeout(()=>setSelectedTabBadge(activeLabel), 5000);
+ return ()=>clearTimeout(timeout);
+}

@@ -8,7 +8,7 @@ import { BULK_RECORD_CONFIGS } from './bulkRecordConfig';
 import { formatDate } from './dateUtils';
 import { reportBreakdown, reportCsvRows, reportDateInRange, wardMovementShares } from './reportUtils';
 import { decodeSerial, isTvItem, readModelFromFrame, scanLabel } from './labelOcr';
-import { setSelectedTabBadge } from './tabBadge';
+import { showSelectedTabBadge } from './tabBadge';
 import './styles.css';
 
 const reloadOnceForNewVersion = () => {
@@ -228,7 +228,7 @@ function App(){
   },[page]);
   useEffect(()=>{
    const activeLabel=nav.find(item=>item.id===page)?.label||'Dashboard';
-   setSelectedTabBadge(activeLabel,selectedCount);
+   return showSelectedTabBadge(activeLabel,selectedCount);
   },[page,selectedCount]);
  useEffect(()=>{if(!mobileNav)return;const closeOnOutsideClick=(event)=>{if(!(event.target instanceof Element)||!event.target.closest('.sidebar.open, .mobile-menu'))setMobileNav(false);};const closeOnEscape=event=>{if(event.key==='Escape')setMobileNav(false);};document.addEventListener('pointerdown',closeOnOutsideClick);document.addEventListener('keydown',closeOnEscape);return()=>{document.removeEventListener('pointerdown',closeOnOutsideClick);document.removeEventListener('keydown',closeOnEscape);};},[mobileNav]);
  useEffect(()=>{
