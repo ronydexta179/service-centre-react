@@ -57,6 +57,38 @@ const pageFromPath = (pathname) => {
  const normalizedPath=pathname !== '/' ? pathname.replace(/\/+$/, '') : '/';
  return Object.entries(pageRoutes).find(([, route]) => route === normalizedPath)?.[0] || 'dashboard';
 };
+const setSelectedTabBadge=(activeLabel,count)=>{
+ document.title=count>0?`(${count > 99 ? '99+' : count}) ${activeLabel} - Service Centre`:`${activeLabel} - Service Centre`;
+ let favicon=document.querySelector('link[rel="icon"]');
+ if(!favicon){
+  favicon=document.createElement('link');
+  favicon.rel='icon';
+  document.head.appendChild(favicon);
+ }
+ if(count<=0){
+  favicon.href='/favicon.svg';
+  return;
+ }
+ const canvas=document.createElement('canvas');
+ canvas.width=64;
+ canvas.height=64;
+ const context=canvas.getContext('2d');
+ if(!context)return;
+ context.fillStyle='#142b45';
+ context.beginPath();
+ context.arc(32,32,32,0,Math.PI*2);
+ context.fill();
+ context.fillStyle='#167c78';
+ context.beginPath();
+ context.arc(32,32,23,0,Math.PI*2);
+ context.fill();
+ context.fillStyle='#ffffff';
+ context.textAlign='center';
+ context.textBaseline='middle';
+ context.font='700 24px Arial';
+ context.fillText(count>99?'99+':String(count),32,33);
+ favicon.href=canvas.toDataURL('image/png');
+};
 const today = () => new Date().toISOString().slice(0,10);
 const currentTime = () => { const date=new Date(); return `${String(date.getHours()).padStart(2,'0')}:${String(date.getMinutes()).padStart(2,'0')}`; };
 const timeFromCreatedAt = (value) => { const date=new Date(value); return value&&!Number.isNaN(date.getTime())?date.toTimeString().slice(0,5):''; };
@@ -213,8 +245,22 @@ function App(){
    const route=pageRoutes[page]||'/';
    if(window.location.pathname!==route)window.history.pushState({page},'',route);
    const activeLabel=nav.find(item=>item.id===page)?.label||'Dashboard';
-   document.title=`Service Centre - ${activeLabel}`;
-  },[page]);
+   const allRecordCount=records.length+pettyCashEntries.length+pettyCashFundLoads.length+appliances.length+receiveNotes.length+calls.length+acSurveys.length;
+   const selectedCount={
+    records:allRecordCount,
+    finance:pettyCashEntries.length+pettyCashFundLoads.length+invoices.length,
+    acTeam:acSurveys.length,
+    appliances:appliances.length,
+    storeRepairs:storeRepairs.length,
+    receiveNotes:receiveNotes.length,
+    pendingCalls:calls.filter(call=>call.status!=='Sorted').length,
+    status:records.length,
+    new:0,
+    dashboard:0,
+    reports:0,
+   }[page]||0;
+   setSelectedTabBadge(activeLabel,selectedCount);
+  },[page,records.length,pettyCashEntries.length,pettyCashFundLoads.length,appliances.length,receiveNotes.length,calls.length,acSurveys.length,invoices.length,storeRepairs.length]);
  useEffect(()=>{if(!mobileNav)return;const closeOnOutsideClick=(event)=>{if(!(event.target instanceof Element)||!event.target.closest('.sidebar.open, .mobile-menu'))setMobileNav(false);};const closeOnEscape=event=>{if(event.key==='Escape')setMobileNav(false);};document.addEventListener('pointerdown',closeOnOutsideClick);document.addEventListener('keydown',closeOnEscape);return()=>{document.removeEventListener('pointerdown',closeOnOutsideClick);document.removeEventListener('keydown',closeOnEscape);};},[mobileNav]);
  useEffect(()=>{
   if(!user){setRecords([]);setItemTypes([]);setDeliveryLocations([]);deletingRecordIdsRef.current=new Set();setDeletingRecordIds(new Set());setPettyCashEntries([]);setPettyCashFundLoads([]);setAppliances([]);setStoreRepairs([]);setReceiveNotes([]);setCalls([]);setAcSurveys([]);setInvoices([]);setPettyCashLoading(false);setPettyCashFundLoadsLoading(false);setAppliancesLoading(false);setStoreRepairsLoading(false);setReceiveNotesLoading(false);setCallsLoading(false);setAcSurveysLoading(false);setInvoicesLoading(false);setLoading(false);return;}
