@@ -99,7 +99,8 @@ export async function createInvoicePdf(invoice) {
       top += 16;
     }
   };
-  addPage();
+  if (invoice.department === 'AC') {
+    addPage();
     let logo = null;
     try {
       const logoResponse = await fetch('/logo.jpeg');
@@ -168,8 +169,8 @@ export async function createInvoicePdf(invoice) {
     let acIndex = 0;
     while (acIndex < acItems.length) {
       let groupEnd = acIndex + 1;
-      const model = acItems[acIndex].model || 'GENERAL';
-      while (groupEnd < acItems.length && (acItems[groupEnd].model || 'GENERAL') === model) groupEnd++;
+      const model = acItems[acIndex].model || '';
+      while (groupEnd < acItems.length && (acItems[groupEnd].model || '') === model) groupEnd++;
       const group = acItems.slice(acIndex, groupEnd);
       const rowData = group.map(item => {
         const descriptionLines = wrapText(item.description, regular, 8, acDescriptionWidth);
@@ -216,20 +217,13 @@ export async function createInvoicePdf(invoice) {
     }
     line(margin, pageSize[0] - margin, top, colors.ink, 0.8);
 
-    const subtotalRowHeight = Number(invoice.taxRate || 0) > 0 ? 64 : 42;
+    const subtotalRowHeight = 42;
     const subtotalRight = pageSize[0] - margin;
     const subtotalDivider = subtotalRight - 130;
     const subtotalLeft = subtotalRight - 205;
     rectangle(subtotalLeft, top, 205, subtotalRowHeight, colors.paleTeal);
     rightText('SUB TOTAL', subtotalDivider - 8, top + 13, bold, 9);
     rightText(moneyText(invoice.subtotal).replace('KES ', ''), pageSize[0] - margin - 8, top + 13, bold, 9);
-    if (Number(invoice.taxRate || 0) > 0) {
-      rightText(`VAT (${Number(invoice.taxRate)}%)`, subtotalDivider - 8, top + 34, regular, 8, colors.muted);
-      rightText(moneyText(invoice.taxAmount).replace('KES ', ''), pageSize[0] - margin - 8, top + 34, bold, 8);
-    }
-    line(subtotalLeft, subtotalRight, top + subtotalRowHeight - 21, colors.grid, 0.6);
-    rightText('TOTAL', subtotalDivider - 8, top + subtotalRowHeight - 8, bold, 9, colors.teal);
-    rightText(moneyText(invoice.total).replace('KES ', ''), pageSize[0] - margin - 8, top + subtotalRowHeight - 8, bold, 9, colors.teal);
     top += subtotalRowHeight + 10;
 
     if (top + 170 > pageSize[1] - margin) {
@@ -238,17 +232,12 @@ export async function createInvoicePdf(invoice) {
     }
     text('Conditions', margin, top, bold, 9);
     top += 16;
-    const footerLines = invoice.department === 'AC'
-      ? [
-        'We offer one free service and maintenance after 3 months',
-        'Hisense provides 2 years warranty for the product (NB: The warranty becomes null and void if installation is done by other than Hisense technicians)',
-        'Incase of any changes in materials after the quotation is provided, then the client provides extra charges',
-        'The quotation is only valid for 15 days',
-      ]
-      : [
-        invoice.paymentTerms || 'Payment terms apply as agreed.',
-        'Payment should be completed according to the stated due date.',
-      ];
+    const footerLines = [
+      'We offer one free service and maintenance after 3 months',
+      'Hisense provides 2 years warranty for the product (NB: The warranty becomes null and void if installation is done by other than Hisense technicians)',
+      'Incase of any changes in materials after the quotation is provided, then the client provides extra charges',
+      'The quotation is only valid for 15 days',
+    ];
     footerLines.forEach((footerLine) => {
       text('[ ]', margin, top, bold, 8);
       const lines = wrapText(footerLine, regular, 8, contentWidth - 28);
@@ -271,43 +260,25 @@ export async function createInvoicePdf(invoice) {
     const cardWidth = (contentWidth - cardGap) / 2;
     rectangle(margin, cardTop, cardWidth, cardHeight, colors.paleTeal);
     rectangle(margin + cardWidth + cardGap, cardTop, cardWidth, cardHeight, colors.paleTeal);
-    if (invoice.department === 'AC') {
-      text('PAYBILL', margin + 10, cardTop + 12, bold, 9, colors.teal);
-      text('PayBill number', margin + 10, cardTop + 32, regular, 7, colors.muted);
-      text('247247', margin + 92, cardTop + 32, bold, 9);
-      text('Account number', margin + 10, cardTop + 46, regular, 7, colors.muted);
-      text('113221', margin + 92, cardTop + 46, bold, 9);
-      rightText('GOOGA SERVICE', margin + cardWidth - 10, cardTop + 56, bold, 8);
+    text('PAYBILL', margin + 10, cardTop + 12, bold, 9, colors.teal);
+    text('PayBill number', margin + 10, cardTop + 32, regular, 7, colors.muted);
+    text('247247', margin + 92, cardTop + 32, bold, 9);
+    text('Account number', margin + 10, cardTop + 46, regular, 7, colors.muted);
+    text('113221', margin + 92, cardTop + 46, bold, 9);
+    rightText('GOOGA SERVICE', margin + cardWidth - 10, cardTop + 56, bold, 8);
 
-      const equityX = margin + cardWidth + cardGap;
-      text('EQUITY BANK', equityX + 10, cardTop + 12, bold, 9, colors.teal);
-      text('Account number', equityX + 10, cardTop + 32, regular, 7, colors.muted);
-      text('1290287994125', equityX + 92, cardTop + 32, bold, 9);
-      rightText('GOOGA SERVICE', equityX + cardWidth - 10, cardTop + 56, bold, 8);
-    } else {
-      text(invoice.payBillNumber ? 'PAYBILL' : (invoice.bankName || 'PAYMENT'), margin + 10, cardTop + 12, bold, 9, colors.teal);
-      if (invoice.payBillNumber) {
-        text('PayBill number', margin + 10, cardTop + 32, regular, 7, colors.muted);
-        text(invoice.payBillNumber, margin + 92, cardTop + 32, bold, 9);
-      }
-      text('Account number', margin + 10, cardTop + 46, regular, 7, colors.muted);
-      text(invoice.accountNumber || '-', margin + 92, cardTop + 46, bold, 9);
-      rightText(invoice.bankName || invoice.clientName || 'GOOGA SERVICE', margin + cardWidth - 10, cardTop + 56, bold, 8);
-
-      if (invoice.bankName) {
-        const bankX = margin + cardWidth + cardGap;
-        text(invoice.bankName, bankX + 10, cardTop + 12, bold, 9, colors.teal);
-        text('Account number', bankX + 10, cardTop + 32, regular, 7, colors.muted);
-        text(invoice.accountNumber || '-', bankX + 92, cardTop + 32, bold, 9);
-        rightText(invoice.clientName || 'GOOGA SERVICE', bankX + cardWidth - 10, cardTop + 56, bold, 8);
-      }
-    }
+    const equityX = margin + cardWidth + cardGap;
+    text('EQUITY BANK', equityX + 10, cardTop + 12, bold, 9, colors.teal);
+    text('Account number', equityX + 10, cardTop + 32, regular, 7, colors.muted);
+    text('1290287994125', equityX + 92, cardTop + 32, bold, 9);
+    rightText('GOOGA SERVICE', equityX + cardWidth - 10, cardTop + 56, bold, 8);
 
     document.getPages().forEach((currentPage, index, pages) => {
       const label = `Page ${index + 1} of ${pages.length}`;
       currentPage.drawText(label, { x: pageSize[0] - margin - regular.widthOfTextAtSize(label, 7), y: 22, font: regular, size: 7, color: colors.muted });
     });
     return document.save();
+  }
 
   const drawTableHeader = () => {
     const rowHeight = 25;

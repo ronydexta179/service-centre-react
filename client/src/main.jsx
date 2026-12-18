@@ -722,7 +722,37 @@ function InvoicePage({invoices,loading,onSave,onUpdatePayment,department='Genera
 }
 
 function InvoiceDocument({invoice}){
- return <ACInvoiceDocument invoice={invoice}/>;
+ if(invoice.department==='AC') return <ACInvoiceDocument invoice={invoice}/>;
+ return <article className="invoice-document">
+  <header className="invoice-document-header">
+   <div className="invoice-company-banner"><strong>Hisense</strong><span>Under Googa Electronics Limited</span><span>Funzi Road Industrial Area, Nairobi</span><span>+25470011311</span></div>
+   <div className="invoice-document-title"><h1>INVOICE</h1><strong>{invoice.invoiceNumber}</strong></div>
+  </header>
+  <div className="invoice-client-details">
+   <div><h2>Bill to</h2><strong>{invoice.clientName}</strong><span>{invoice.clientContact}</span>{invoice.clientEmail&&<span>{invoice.clientEmail}</span>}<span>{invoice.billingAddress}</span></div>
+   <div><h2>Invoice details</h2><span>Invoice date: {fmt(invoice.invoiceDate)}</span>{invoice.dueDate&&<span>Due date: {fmt(invoice.dueDate)}</span>}<span>Currency: {invoice.currency}</span><span>Payment: {invoice.paymentStatus||'Pending Payment'}</span></div>
+  </div>
+  <div className="table-scroll invoice-document-table"><table><thead><tr><th>Description</th><th>Quantity</th><th>Unit price</th><th>Amount</th></tr></thead><tbody>
+   {invoice.lineItems.map((item,index)=><tr key={`${item.description}-${index}`}><td>{item.description}</td><td>{item.quantity}</td><td>{fmtKes(item.unitPrice)}</td><td>{fmtKes(Math.round(item.quantity*item.unitPrice*100)/100)}</td></tr>)}
+  </tbody></table></div>
+  <div className="invoice-document-totals"><span>Subtotal<strong>{fmtKes(invoice.subtotal)}</strong></span><span>VAT ({invoice.taxRate}%)<strong>{fmtKes(invoice.taxAmount)}</strong></span><span className="invoice-grand-total">Total<strong>{fmtKes(invoice.total)}</strong></span></div>
+  <div className="invoice-payment-grid">
+   <section className="invoice-payment-terms"><h2>Payment terms</h2><p>{invoice.paymentTerms}</p></section>
+   {(invoice.bankName||invoice.payBillNumber||invoice.accountNumber)&&<section className="invoice-payment-details"><h2>Payment details</h2>
+    {invoice.bankName&&<p><span>Bank</span><strong>{invoice.bankName}</strong></p>}
+    {invoice.payBillNumber&&<p><span>PayBill</span><strong>{invoice.payBillNumber}</strong></p>}
+    {invoice.accountNumber&&<p><span>Account</span><strong>{invoice.accountNumber}</strong></p>}
+   </section>}
+  </div>
+  <section className="invoice-confirmation">
+   <h2>Confirmation</h2>
+   <div className="invoice-confirmation-fields">
+    <div className="invoice-signature-area"><span>Authorized signature</span><div className="invoice-signature-line"/><small>Name / Date</small></div>
+    <div className="invoice-stamp-area"><span>Company rubber stamp</span></div>
+   </div>
+  </section>
+  <footer className="invoice-footer">Thank you for your business.</footer>
+ </article>;
 }
 
 function ACInvoiceDocument({invoice}) {
@@ -731,19 +761,19 @@ function ACInvoiceDocument({invoice}) {
     <img className="ac-invoice-logo" src="/logo.jpeg" alt="Hisense and Googa Electronics"/>
     <address><strong>GOOGA ELECTRONICS FUNZI RD,</strong><span>Nairobi</span><strong>P.O.BOX 16174-00610,</strong><strong>Servicemanager@googa.co.ke</strong></address>
    </header>
-   <div className="ac-invoice-meta"><strong>CLIENT: <span>{invoice.clientName}</span></strong><strong>{invoice.dueDate?`DATE: ${fmtAcDate(invoice.invoiceDate)} / DUE: ${fmtAcDate(invoice.dueDate)}`:`DATE: ${fmtAcDate(invoice.invoiceDate)}`}</strong></div>
+   <div className="ac-invoice-meta"><strong>CLIENT: <span>{invoice.clientName}</span></strong><strong>DATE: <span>{fmtAcDate(invoice.invoiceDate)}</span></strong></div>
    <div className="ac-invoice-title">PERFORM INVOICE</div>
    <div className="table-scroll ac-invoice-table">
     <table>
      <thead><tr><th>SN</th><th>ITEM</th><th>DESCRIPTION</th><th>QTY</th><th>RATE</th><th>AMOUNT</th></tr></thead>
      <tbody>
       {invoice.lineItems.map((item,index)=>{
-       const model=(item.model||'GENERAL');
-       const previousModel=index>0?(invoice.lineItems[index-1].model||'GENERAL'):null;
+       const model=(item.model||'');
+       const previousModel=index>0?(invoice.lineItems[index-1].model||''):null;
        const mergesModel=index===0||model!==previousModel;
        let rowSpan=1;
        if(mergesModel){
-        for(let next=index+1;next<invoice.lineItems.length&&((invoice.lineItems[next].model||'GENERAL')===model);next++)rowSpan++;
+        for(let next=index+1;next<invoice.lineItems.length&&((invoice.lineItems[next].model||'')===model);next++)rowSpan++;
        }
        return <tr key={`${item.description}-${index}`}>
         <td>{index+1}</td>
@@ -757,33 +787,19 @@ function ACInvoiceDocument({invoice}) {
      </tbody>
     </table>
    </div>
-   <div className="ac-invoice-subtotal ac-invoice-summary">
-    <span><strong>SUB TOTAL</strong><b>{fmtKes(invoice.subtotal).replace('KES ','')}</b></span>
-    {Number(invoice.taxRate||0)>0&&<span><strong>VAT ({invoice.taxRate}%)</strong><b>{fmtKes(invoice.taxAmount).replace('KES ','')}</b></span>}
-    <span className="ac-invoice-total"><strong>TOTAL</strong><b>{fmtKes(invoice.total).replace('KES ','')}</b></span>
-   </div>
+   <div className="ac-invoice-subtotal"><strong>SUB TOTAL</strong><strong>{fmtKes(invoice.subtotal).replace('KES ','')}</strong></div>
    <div className="ac-invoice-warranty ac-invoice-conditions">
     <h3>Conditions</h3>
-    {invoice.department==='AC'?<>
-     <p><b>[ ]</b><span>We offer one free service and maintenance after 3 months</span></p>
-     <p><b>[ ]</b><span>Hisense provides 2 years warranty for the product (NB: The warranty becomes null and void if installation is done by other than Hisense technicians)</span></p>
-     <p><b>[ ]</b><span>Incase of any changes in materials after the quotation is provided, then the client provides extra charges</span></p>
-     <p><b>[ ]</b><span>The quotation is only valid for 15 days</span></p>
-    </>:<>
-     <p><b>[ ]</b><span>{invoice.paymentTerms||'Payment terms apply as agreed.'}</span></p>
-     <p><b>[ ]</b><span>Payment should be completed according to the stated due date.</span></p>
-    </>}
+    <p><b>[ ]</b><span>We offer one free service and maintenance after 3 months</span></p>
+    <p><b>[ ]</b><span>Hisense provides 2 years warranty for the product (NB: The warranty becomes null and void if installation is done by other than Hisense technicians)</span></p>
+    <p><b>[ ]</b><span>Incase of any changes in materials after the quotation is provided, then the client provides extra charges</span></p>
+    <p><b>[ ]</b><span>The quotation is only valid for 15 days</span></p>
    </div>
    <section className="ac-invoice-payment-details">
      <h3>Payment details</h3>
      <div className="ac-invoice-payment-grid">
-       {invoice.department==='AC'?<>
-        <div className="ac-payment-card"><span className="ac-payment-method">PAYBILL</span><p><strong>PayBill number</strong><b>247247</b></p><p><strong>Account number</strong><b>113221</b></p><span className="ac-payment-account">GOOGA SERVICE</span></div>
-        <div className="ac-payment-card"><span className="ac-payment-method">EQUITY BANK</span><p><strong>Account number</strong><b>1290287994125</b></p><span className="ac-payment-account">GOOGA SERVICE</span></div>
-       </>:<>
-        {invoice.payBillNumber&&<div className="ac-payment-card"><span className="ac-payment-method">PAYBILL</span><p><strong>PayBill number</strong><b>{invoice.payBillNumber}</b></p><p><strong>Account number</strong><b>{invoice.accountNumber||'—'}</b></p><span className="ac-payment-account">{invoice.bankName||'GOOGA SERVICE'}</span></div>}
-        {invoice.bankName&&!invoice.payBillNumber&&<div className="ac-payment-card"><span className="ac-payment-method">{invoice.bankName}</span><p><strong>Account number</strong><b>{invoice.accountNumber||'—'}</b></p><span className="ac-payment-account">{invoice.clientName}</span></div>}
-       </>}
+       <div className="ac-payment-card"><span className="ac-payment-method">PAYBILL</span><p><strong>PayBill number</strong><b>247247</b></p><p><strong>Account number</strong><b>113221</b></p><span className="ac-payment-account">GOOGA SERVICE</span></div>
+       <div className="ac-payment-card"><span className="ac-payment-method">EQUITY BANK</span><p><strong>Account number</strong><b>1290287994125</b></p><span className="ac-payment-account">GOOGA SERVICE</span></div>
      </div>
    </section>
   </article>;

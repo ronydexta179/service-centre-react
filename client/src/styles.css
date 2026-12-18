@@ -341,11 +341,6 @@
 .ac-invoice-subtotal{display:grid;grid-template-columns:75px 130px;margin-left:auto;width:205px;margin-top:10px;background:#edf6f5;border-radius:4px}
 .ac-invoice-subtotal strong{padding:8px;text-align:right}
 .ac-invoice-subtotal strong:first-child{text-align:right}
-.ac-invoice-summary{display:flex;width:205px;flex-direction:column;gap:0;border-radius:4px}
-.ac-invoice-summary>span{display:grid;grid-template-columns:75px 130px;padding:7px 8px}
-.ac-invoice-summary>span+span{border-top:1px solid #cfe0de}
-.ac-invoice-summary b{text-align:right;font-size:10px}
-.ac-invoice-summary .ac-invoice-total{color:#167c78}
 .ac-invoice-note{color:#c91f1f;font-weight:800;font-size:10px;margin:10px 0}
 .ac-invoice-warranty{display:grid;font-size:10px}
 .ac-invoice-warranty p{display:grid;grid-template-columns:30px 1fr;margin:0;padding:3px 0;border-bottom:1px solid #edf0f3}
