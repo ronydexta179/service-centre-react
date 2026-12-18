@@ -22,12 +22,12 @@ export function setSelectedTabBadge(activeLabel, count) {
  context.fill();
  context.fillStyle='#167c78';
  context.beginPath();
- context.arc(32,32,23,0,Math.PI*2);
+ context.arc(32,32,28,0,Math.PI*2);
  context.fill();
  context.fillStyle='#ffffff';
  context.textAlign='center';
  context.textBaseline='middle';
- context.font='700 24px Arial';
+ context.font=count>99?'700 28px Arial':'700 36px Arial';
  context.fillText(count>99?'99+':String(count),32,33);
  favicon.type='image/png';
  favicon.href=canvas.toDataURL('image/png');
@@ -36,6 +36,6 @@ export function setSelectedTabBadge(activeLabel, count) {
 export function showSelectedTabBadge(activeLabel, count) {
  setSelectedTabBadge(activeLabel, count);
  if(count == null)return;
- const timeout=setTimeout(()=>setSelectedTabBadge(activeLabel), 5000);
+ const timeout=setTimeout(()=>setSelectedTabBadge(activeLabel), 3500);
  return ()=>clearTimeout(timeout);
 }
