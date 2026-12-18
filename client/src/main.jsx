@@ -40,6 +40,23 @@ const nav = [
   { id:'pendingCalls', label:'Pending calls', icon:Phone },
   { id:'reports', label:'Reports', icon:BarChart3 },
 ];
+const pageRoutes = {
+  dashboard:'/',
+  new:'/register-a-record',
+  records:'/records',
+  status:'/work-status',
+  finance:'/finance',
+  acTeam:'/ac-team',
+  appliances:'/home-appliances',
+  storeRepairs:'/store-repairs',
+  receiveNotes:'/delivery-notes',
+  pendingCalls:'/pending-calls',
+  reports:'/reports',
+};
+const pageFromPath = (pathname) => {
+ const normalizedPath=pathname !== '/' ? pathname.replace(/\/+$/, '') : '/';
+ return Object.entries(pageRoutes).find(([, route]) => route === normalizedPath)?.[0] || 'dashboard';
+};
 const today = () => new Date().toISOString().slice(0,10);
 const currentTime = () => { const date=new Date(); return `${String(date.getHours()).padStart(2,'0')}:${String(date.getMinutes()).padStart(2,'0')}`; };
 const timeFromCreatedAt = (value) => { const date=new Date(value); return value&&!Number.isNaN(date.getTime())?date.toTimeString().slice(0,5):''; };
@@ -168,7 +185,7 @@ function App(){
  const [callsLoading,setCallsLoading]=useState(true);
  const [acSurveysLoading,setAcSurveysLoading]=useState(true);
  const [invoicesLoading,setInvoicesLoading]=useState(true);
- const [page,setPage]=useState('dashboard');
+ const [page,setPage]=useState(()=>pageFromPath(window.location.pathname));
  const [recordType,setRecordType]=useState('jobCard');
  const [loading,setLoading]=useState(true);
  const [search,setSearch]=useState('');
@@ -187,6 +204,17 @@ function App(){
   }
   setAuthReady(true);
  });},[]);
+  useEffect(()=>{
+   const handlePopState=()=>setPage(pageFromPath(window.location.pathname));
+   window.addEventListener('popstate',handlePopState);
+   return()=>window.removeEventListener('popstate',handlePopState);
+  },[]);
+  useEffect(()=>{
+   const route=pageRoutes[page]||'/';
+   if(window.location.pathname!==route)window.history.pushState({page},'',route);
+   const activeLabel=nav.find(item=>item.id===page)?.label||'Dashboard';
+   document.title=`Service Centre - ${activeLabel}`;
+  },[page]);
  useEffect(()=>{if(!mobileNav)return;const closeOnOutsideClick=(event)=>{if(!(event.target instanceof Element)||!event.target.closest('.sidebar.open, .mobile-menu'))setMobileNav(false);};const closeOnEscape=event=>{if(event.key==='Escape')setMobileNav(false);};document.addEventListener('pointerdown',closeOnOutsideClick);document.addEventListener('keydown',closeOnEscape);return()=>{document.removeEventListener('pointerdown',closeOnOutsideClick);document.removeEventListener('keydown',closeOnEscape);};},[mobileNav]);
  useEffect(()=>{
   if(!user){setRecords([]);setItemTypes([]);setDeliveryLocations([]);deletingRecordIdsRef.current=new Set();setDeletingRecordIds(new Set());setPettyCashEntries([]);setPettyCashFundLoads([]);setAppliances([]);setStoreRepairs([]);setReceiveNotes([]);setCalls([]);setAcSurveys([]);setInvoices([]);setPettyCashLoading(false);setPettyCashFundLoadsLoading(false);setAppliancesLoading(false);setStoreRepairsLoading(false);setReceiveNotesLoading(false);setCallsLoading(false);setAcSurveysLoading(false);setInvoicesLoading(false);setLoading(false);return;}
@@ -436,9 +464,9 @@ function App(){
    <nav>{nav.map(item=>{
     const Icon=item.icon;
     const navCount=item.id==='records'?allRecordCount:item.id==='finance'?pettyCashEntries.length+pettyCashFundLoads.length+invoices.length:item.id==='acTeam'?acSurveys.length:item.id==='appliances'?appliances.length:item.id==='receiveNotes'?receiveNotes.length:item.id==='pendingCalls'?calls.filter(call=>call.status!=='Sorted').length:undefined;
-    return <button key={item.id} className={`nav-item ${page===item.id?'active':''}`} onClick={()=>{setPage(item.id);setEditing(null);setMobileNav(false)}}>
+    return <a key={item.id} href={pageRoutes[item.id]} className={`nav-item ${page===item.id?'active':''}`} onClick={event=>{if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;event.preventDefault();setPage(item.id);setEditing(null);setMobileNav(false)}}>
      <Icon size={18}/><span>{item.label}</span>{navCount!==undefined&&<span className="nav-count">{navCount}</span>}
-    </button>;
+    </a>;
    })}</nav>
    <div className="sidebar-bottom"><div className="secure-note"><ShieldCheck size={16}/><span>Connected securely</span></div><div className="user-row"><div className="avatar">{user.photoURL?<img src={user.photoURL} alt=""/>:(user.displayName||user.email||'U')[0].toUpperCase()}</div><div className="user-info"><strong>{user.displayName||user.email}</strong><span>{user.email}</span></div><button className="icon-btn" title="Sign out" onClick={async()=>{await clearSession();await signOut(auth)}}><LogOut size={17}/></button></div></div>
   </aside>
