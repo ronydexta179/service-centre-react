@@ -477,9 +477,8 @@ function App(){
    <div className="workspace-label">WORKSPACE</div>
    <nav>{nav.map(item=>{
     const Icon=item.icon;
-    const navCount=tabCounts[item.id];
     return <a key={item.id} href={pageRoutes[item.id]} className={`nav-item ${page===item.id?'active':''}`} onClick={event=>{if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;event.preventDefault();setPage(item.id);setEditing(null);setMobileNav(false)}}>
-     <Icon size={18}/><span>{item.label}</span>{navCount!==undefined&&<span className="nav-count">{navCount}</span>}
+     <Icon size={18}/><span>{item.label}</span>
     </a>;
    })}</nav>
    <div className="sidebar-bottom"><div className="secure-note"><ShieldCheck size={16}/><span>Connected securely</span></div><div className="user-row"><div className="avatar">{user.photoURL?<img src={user.photoURL} alt=""/>:(user.displayName||user.email||'U')[0].toUpperCase()}</div><div className="user-info"><strong>{user.displayName||user.email}</strong><span>{user.email}</span></div><button className="icon-btn" title="Sign out" onClick={async()=>{await clearSession();await signOut(auth)}}><LogOut size={17}/></button></div></div>
