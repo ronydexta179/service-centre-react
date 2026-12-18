@@ -8,6 +8,7 @@ import { BULK_RECORD_CONFIGS } from './bulkRecordConfig';
 import { formatDate } from './dateUtils';
 import { reportBreakdown, reportCsvRows, reportDateInRange, wardMovementShares } from './reportUtils';
 import { decodeSerial, isTvItem, readModelFromFrame, scanLabel } from './labelOcr';
+import { setSelectedTabBadge } from './tabBadge';
 import './styles.css';
 
 const reloadOnceForNewVersion = () => {
@@ -56,38 +57,6 @@ const pageRoutes = {
 const pageFromPath = (pathname) => {
  const normalizedPath=pathname !== '/' ? pathname.replace(/\/+$/, '') : '/';
  return Object.entries(pageRoutes).find(([, route]) => route === normalizedPath)?.[0] || 'dashboard';
-};
-const setSelectedTabBadge=(activeLabel,count)=>{
- document.title=count>0?`(${count > 99 ? '99+' : count}) ${activeLabel} - Service Centre`:`${activeLabel} - Service Centre`;
- let favicon=document.querySelector('link[rel="icon"]');
- if(!favicon){
-  favicon=document.createElement('link');
-  favicon.rel='icon';
-  document.head.appendChild(favicon);
- }
- if(count<=0){
-  favicon.href='/favicon.svg';
-  return;
- }
- const canvas=document.createElement('canvas');
- canvas.width=64;
- canvas.height=64;
- const context=canvas.getContext('2d');
- if(!context)return;
- context.fillStyle='#142b45';
- context.beginPath();
- context.arc(32,32,32,0,Math.PI*2);
- context.fill();
- context.fillStyle='#167c78';
- context.beginPath();
- context.arc(32,32,23,0,Math.PI*2);
- context.fill();
- context.fillStyle='#ffffff';
- context.textAlign='center';
- context.textBaseline='middle';
- context.font='700 24px Arial';
- context.fillText(count>99?'99+':String(count),32,33);
- favicon.href=canvas.toDataURL('image/png');
 };
 const today = () => new Date().toISOString().slice(0,10);
 const currentTime = () => { const date=new Date(); return `${String(date.getHours()).padStart(2,'0')}:${String(date.getMinutes()).padStart(2,'0')}`; };
@@ -226,6 +195,18 @@ function App(){
  const [deleteConfirmation,setDeleteConfirmation]=useState('');
  const deleteConfirmationResolver=useRef(null);
  const [editing,setEditing]=useState(null);
+ const allRecordCount=records.length+pettyCashEntries.length+pettyCashFundLoads.length+appliances.length+receiveNotes.length+calls.length+acSurveys.length;
+ const tabCounts={
+  records:allRecordCount,
+  finance:pettyCashEntries.length+pettyCashFundLoads.length+invoices.length,
+  acTeam:acSurveys.length,
+  appliances:appliances.length,
+  storeRepairs:storeRepairs.length,
+  receiveNotes:receiveNotes.length,
+  pendingCalls:calls.filter(call=>call.status!=='Sorted').length,
+  status:records.length,
+ };
+ const selectedCount=tabCounts[page];
  useEffect(()=>{if(!auth){setAuthReady(true);return;}return onAuthStateChanged(auth,u=>{
   if(u){
    setUser(u);
@@ -244,23 +225,11 @@ function App(){
   useEffect(()=>{
    const route=pageRoutes[page]||'/';
    if(window.location.pathname!==route)window.history.pushState({page},'',route);
+  },[page]);
+  useEffect(()=>{
    const activeLabel=nav.find(item=>item.id===page)?.label||'Dashboard';
-   const allRecordCount=records.length+pettyCashEntries.length+pettyCashFundLoads.length+appliances.length+receiveNotes.length+calls.length+acSurveys.length;
-   const selectedCount={
-    records:allRecordCount,
-    finance:pettyCashEntries.length+pettyCashFundLoads.length+invoices.length,
-    acTeam:acSurveys.length,
-    appliances:appliances.length,
-    storeRepairs:storeRepairs.length,
-    receiveNotes:receiveNotes.length,
-    pendingCalls:calls.filter(call=>call.status!=='Sorted').length,
-    status:records.length,
-    new:0,
-    dashboard:0,
-    reports:0,
-   }[page]||0;
    setSelectedTabBadge(activeLabel,selectedCount);
-  },[page,records.length,pettyCashEntries.length,pettyCashFundLoads.length,appliances.length,receiveNotes.length,calls.length,acSurveys.length,invoices.length,storeRepairs.length]);
+  },[page,selectedCount]);
  useEffect(()=>{if(!mobileNav)return;const closeOnOutsideClick=(event)=>{if(!(event.target instanceof Element)||!event.target.closest('.sidebar.open, .mobile-menu'))setMobileNav(false);};const closeOnEscape=event=>{if(event.key==='Escape')setMobileNav(false);};document.addEventListener('pointerdown',closeOnOutsideClick);document.addEventListener('keydown',closeOnEscape);return()=>{document.removeEventListener('pointerdown',closeOnOutsideClick);document.removeEventListener('keydown',closeOnEscape);};},[mobileNav]);
  useEffect(()=>{
   if(!user){setRecords([]);setItemTypes([]);setDeliveryLocations([]);deletingRecordIdsRef.current=new Set();setDeletingRecordIds(new Set());setPettyCashEntries([]);setPettyCashFundLoads([]);setAppliances([]);setStoreRepairs([]);setReceiveNotes([]);setCalls([]);setAcSurveys([]);setInvoices([]);setPettyCashLoading(false);setPettyCashFundLoadsLoading(false);setAppliancesLoading(false);setStoreRepairsLoading(false);setReceiveNotesLoading(false);setCallsLoading(false);setAcSurveysLoading(false);setInvoicesLoading(false);setLoading(false);return;}
@@ -502,14 +471,13 @@ function App(){
  if(!authReady)return <div className="loading-screen">Loading service centre…</div>;
  if(!user)return <AuthScreen/>;
  const active=nav.find(n=>n.id===page)?.label||'Dashboard';
- const allRecordCount=records.length+pettyCashEntries.length+pettyCashFundLoads.length+appliances.length+receiveNotes.length+calls.length+acSurveys.length;
  return <div className="app-shell">
   <aside id="workspace-navigation" className={`sidebar ${mobileNav?'open':''}`}>
    <div className="side-brand"><div className="brand-mark small"><Wrench size={18}/></div><div><strong>Service Centre</strong><span>RECORDS MANAGEMENT</span></div><button className="mobile-close" aria-label="Close navigation" onClick={()=>setMobileNav(false)}><X/></button></div>
    <div className="workspace-label">WORKSPACE</div>
    <nav>{nav.map(item=>{
     const Icon=item.icon;
-    const navCount=item.id==='records'?allRecordCount:item.id==='finance'?pettyCashEntries.length+pettyCashFundLoads.length+invoices.length:item.id==='acTeam'?acSurveys.length:item.id==='appliances'?appliances.length:item.id==='receiveNotes'?receiveNotes.length:item.id==='pendingCalls'?calls.filter(call=>call.status!=='Sorted').length:undefined;
+    const navCount=tabCounts[item.id];
     return <a key={item.id} href={pageRoutes[item.id]} className={`nav-item ${page===item.id?'active':''}`} onClick={event=>{if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;event.preventDefault();setPage(item.id);setEditing(null);setMobileNav(false)}}>
      <Icon size={18}/><span>{item.label}</span>{navCount!==undefined&&<span className="nav-count">{navCount}</span>}
     </a>;
