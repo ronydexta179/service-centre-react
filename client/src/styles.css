@@ -189,6 +189,9 @@
 @media(max-width:560px){.finance-link-card{align-items:flex-start;flex-wrap:wrap}.finance-link-card .secondary{width:100%}}
 .receive-note-table{min-width:980px}
 .delivery-date-input{max-width:220px;font-weight:800;color:#167c78}
+.delivery-date-filter{display:flex;align-items:center;gap:8px;color:#718093;font-size:10px;font-weight:700}
+.delivery-date-filter input{height:36px;padding:7px 9px;border:1px solid #dfe6eb;border-radius:6px;background:#fff;color:#34495d;font-size:11px;font-weight:700}
+.delivery-pdf-error{margin:10px 18px 0}
 .delivery-items-section{display:grid;gap:12px;margin-top:20px;padding-top:18px;border-top:1px solid #edf0f3}
 .delivery-items-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .delivery-items-heading>div{display:grid;gap:3px}
@@ -214,7 +217,7 @@
 .register-filter-controls{display:flex;align-items:center;justify-content:space-between;gap:12px;flex:1;min-width:0}
 .register-filter-controls .search-box{max-width:470px;min-width:150px}
 @media(max-width:560px){.register-filter-controls{width:100%;align-items:stretch;flex-direction:column}.register-filter-controls .search-box{max-width:none;min-width:0}.register-filter-controls .sort-select{justify-content:flex-end}}
-@media(max-width:560px){.data-form{padding:19px 15px}.data-form-grid{grid-template-columns:1fr}.data-form-grid .field.wide{grid-column:auto}.data-form .form-actions{align-items:flex-start;flex-direction:column}.data-form-actions{width:100%}.data-form-actions .primary,.data-form-actions .secondary{flex:1}.delivery-item-row{grid-template-columns:1fr}.delivery-item-remove{justify-self:end}.delivery-items-heading{align-items:flex-end}.delivery-date-input{max-width:none}}
+@media(max-width:560px){.data-form{padding:19px 15px}.data-form-grid{grid-template-columns:1fr}.data-form-grid .field.wide{grid-column:auto}.data-form .form-actions{align-items:flex-start;flex-direction:column}.data-form-actions{width:100%}.data-form-actions .primary,.data-form-actions .secondary{flex:1}.delivery-item-row{grid-template-columns:1fr}.delivery-item-remove{justify-self:end}.delivery-items-heading{align-items:flex-end}.delivery-date-input{max-width:none}.delivery-date-filter{width:100%;justify-content:space-between}.delivery-date-filter input{flex:1}}
 @media(max-width:560px){.petty-cash-summary{grid-template-columns:1fr}}
 @media(max-width:560px){.petty-cash-actions{width:100%}.petty-cash-actions button{flex:1;justify-content:center;padding:11px 9px}}
 @media(max-width:560px){.ledger-detail-grid{grid-template-columns:1fr}.ledger-detail-grid .wide{grid-column:auto}.ledger-detail-view .form-actions{align-items:flex-start;flex-direction:column}}

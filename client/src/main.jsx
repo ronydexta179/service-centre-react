@@ -1465,10 +1465,16 @@ function DeliveryNotesPage({entries,itemTypes=[],deliveryLocations=[],onCreateIt
  const [busy,setBusy]=useState(false);
  const [search,setSearch]=useState('');
  const [sort,setSort]=useState('newest');
+ const [selectedDeliveryDate,setSelectedDeliveryDate]=useState(today());
+ const [deliveryPdfBusy,setDeliveryPdfBusy]=useState(false);
+ const [deliveryPdfError,setDeliveryPdfError]=useState('');
  const term=search.trim().toLowerCase();
  const getDeliveryItems=entry=>Array.isArray(entry.items)&&entry.items.length?entry.items:(entry.item||entry.model||entry.serial?[{type:entry.item||'',model:entry.model||'',serial:entry.serial||''}]:[]);
  const deliveryTypes=Array.from(new Map([...itemTypes,...entries.flatMap(entry=>getDeliveryItems(entry).map(item=>item.type)),...entries.map(entry=>entry.item||'')].map(type=>String(type||'').trim()).filter(Boolean).map(type=>[type.toLowerCase(),type])).values()).sort((a,b)=>a.localeCompare(b));
- const filteredEntries=entries.filter(entry=>!term||[entry.fromWhere,entry.toWhere,entry.location,entry.deliveryDate,...getDeliveryItems(entry).flatMap(item=>[item.type,item.model,item.serial])].some(value=>String(value??'').toLowerCase().includes(term)));
+ const filteredEntries=entries.filter(entry=>{
+  if(!readOnly&&selectedDeliveryDate&&entry.deliveryDate!==selectedDeliveryDate)return false;
+  return !term||[entry.fromWhere,entry.toWhere,entry.location,entry.deliveryDate,...getDeliveryItems(entry).flatMap(item=>[item.type,item.model,item.serial])].some(value=>String(value??'').toLowerCase().includes(term));
+ });
  const sortedEntries=[...filteredEntries].sort((a,b)=>sort==='oldest'?String(a.deliveryDate).localeCompare(String(b.deliveryDate)):String(b.deliveryDate).localeCompare(String(a.deliveryDate)));
  const reset=()=>{setForm(emptyForm());setEditingId(null);};
  const change=(field,value)=>setForm(current=>({...current,[field]:value}));
@@ -1501,6 +1507,21 @@ function DeliveryNotesPage({entries,itemTypes=[],deliveryLocations=[],onCreateIt
    items:items.length?items.map(item=>({...item})):[{type:'',model:'',serial:''}],
   });
  };
+ const downloadPdf=async()=>{
+  if(!selectedDeliveryDate)return;
+  setDeliveryPdfError('');
+  setDeliveryPdfBusy(true);
+  try{
+   const dateEntries=entries.filter(entry=>entry.deliveryDate===selectedDeliveryDate);
+   const {downloadDeliveryNotePdf}=await import('./deliveryNotePdf');
+   await downloadDeliveryNotePdf(dateEntries,selectedDeliveryDate);
+  }catch(error){
+   console.error(error);
+   setDeliveryPdfError(`Could not download delivery note PDF: ${error instanceof Error?error.message:String(error)}`);
+  }finally{
+   setDeliveryPdfBusy(false);
+  }
+ };
  const formElement=<form className="panel data-form" onSubmit={submit}>
   <div className="data-form-grid">
    <ItemTypeField itemTypes={deliveryLocations} value={form.fromWhere} onChange={value=>change('fromWhere',value)} onCreateItemType={onCreateDeliveryLocation} onDeleteItemType={onDeleteDeliveryLocation} fieldLabel="From where *" noun="location"/>
@@ -1524,7 +1545,12 @@ function DeliveryNotesPage({entries,itemTypes=[],deliveryLocations=[],onCreateIt
   {onBulkSave&&<BulkRecordTools config={BULK_RECORD_CONFIGS.deliveryNote} records={entries} onSave={onBulkSave}/>}
   {!readOnly&&(editingId?<Overlay title="Edit delivery note" onClose={reset}>{formElement}</Overlay>:formElement)}
   <div className="panel table-panel data-table">
-   <div className="table-toolbar">{readOnly?<RegisterFilters search={search} setSearch={setSearch} sort={sort} setSort={setSort} placeholder="Search location, type, model, serial…" sortOptions={[{value:'newest',label:'Newest delivery first'},{value:'oldest',label:'Oldest delivery first'}]}/>:<><strong>Delivery notes</strong><span className="muted">{entries.length} records</span></>}</div>
+    <div className="table-toolbar">{readOnly?<RegisterFilters search={search} setSearch={setSearch} sort={sort} setSort={setSort} placeholder="Search location, type, model, serial…" sortOptions={[{value:'newest',label:'Newest delivery first'},{value:'oldest',label:'Oldest delivery first'}]}/>:<>
+     <div className="delivery-date-filter"><label htmlFor="delivery-note-date">Date delivered</label><input id="delivery-note-date" type="date" value={selectedDeliveryDate} onChange={event=>{setSelectedDeliveryDate(event.target.value);setDeliveryPdfError('');}}/></div>
+     <span className="muted">{sortedEntries.length} of {entries.length} records</span>
+     <button type="button" className="secondary" disabled={!selectedDeliveryDate||deliveryPdfBusy} onClick={downloadPdf}><Download size={16}/>{deliveryPdfBusy?'Preparing PDF…':'Download PDF'}</button>
+    </>}</div>
+    {deliveryPdfError&&<div className="error delivery-pdf-error" role="alert">{deliveryPdfError}</div>}
    {loading?<div className="empty">Loading delivery notes…</div>:sortedEntries.length===0?<Empty text={entries.length?'No matching delivery notes.':'No delivery notes yet.'}/>:
     <div className="table-scroll"><table className="receive-note-table"><thead><tr><th>Date delivered</th><th>From</th><th>To</th><th>Delivered items</th><th>Registered by</th><th>Updated by</th>{!readOnly&&<th>Actions</th>}</tr></thead><tbody>
     {sortedEntries.map(entry=>{
