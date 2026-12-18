@@ -55,6 +55,8 @@ Netlify hosts the frontend; deploy the Express API separately. From the reposito
 
 `API_PORT` and `CLIENT_ORIGIN` are server settings and do not need to be set on Netlify. `netlify.toml` excludes these settings and `VITE_API_URL` from secret scanning to avoid false positives; it overrides the same setting in the Netlify UI. Never put credentials in these values. Keep secret scanning enabled for real secrets, and note that Vite embeds `VITE_*` values in the public frontend.
 
+The public sign-in page includes search and sharing metadata. To request Google indexing, verify the deployed frontend domain in Google Search Console and request indexing for its homepage. Search visibility is not guaranteed, and records remain accessible only after authentication.
+
 ## Railway deployment
 
 Deploy this repository as a single Railway service. Railway provides `PORT` automatically.
