@@ -1209,13 +1209,19 @@ function RegisterFilters({search,setSearch,sort,setSort,sortOptions,placeholder}
 function AllRecordsPage({serviceRecords,serviceRecordCount,deletingRecordIds,pettyCashEntries,pettyCashFundLoads,appliances,receiveNotes,calls,pettyCashLoading,pettyCashFundLoadsLoading,appliancesLoading,receiveNotesLoading,callsLoading,search,setSearch,recordType,setRecordType,loading,onEdit,onDelete,onBulkSaveRecord,onBulkSaveAppliance,onBulkSaveDeliveryNote}){
  const [category,setCategory]=useState('service');
  return <div className="all-records-page">
-  <div className="segmented all-records-tabs" role="group" aria-label="Record category">
-   <button type="button" className={category==='service'?'selected':''} aria-pressed={category==='service'} onClick={()=>setCategory('service')}>Service records<span className="status-filter-count">{serviceRecordCount}</span></button>
-   <button type="button" className={category==='pettyCash'?'selected':''} aria-pressed={category==='pettyCash'} onClick={()=>setCategory('pettyCash')}>Petty cash<span className="status-filter-count">{pettyCashEntries.length+pettyCashFundLoads.length}</span></button>
-   <button type="button" className={category==='appliances'?'selected':''} aria-pressed={category==='appliances'} onClick={()=>setCategory('appliances')}>Home appliances<span className="status-filter-count">{appliances.length}</span></button>
-   <button type="button" className={category==='receiveNotes'?'selected':''} aria-pressed={category==='receiveNotes'} onClick={()=>setCategory('receiveNotes')}>Delivery notes<span className="status-filter-count">{receiveNotes.length}</span></button>
-   <button type="button" className={category==='pendingCalls'?'selected':''} aria-pressed={category==='pendingCalls'} onClick={()=>setCategory('pendingCalls')}>Pending calls<span className="status-filter-count">{calls.filter(call=>call.status!=='Sorted').length}</span></button>
-   <button type="button" className={category==='archiveCalls'?'selected':''} aria-pressed={category==='archiveCalls'} onClick={()=>setCategory('archiveCalls')}>Archive calls<span className="status-filter-count">{calls.filter(call=>call.status==='Sorted').length}</span></button>
+  <div className="all-records-tabs" role="group" aria-label="Record category">
+   <button type="button" className={`segmented-tab ${category==='service'?'selected':''}`} aria-pressed={category==='service'} onClick={()=>setCategory('service')}>Service records<span className="status-filter-count">{serviceRecordCount}</span></button>
+   <label className="all-records-category-select">
+    <span className="sr-only">Choose record category</span>
+    <select value={category==='service'?'':category} onChange={event=>setCategory(event.target.value)}>
+     <option value="" disabled>Other categories</option>
+     <option value="pettyCash">Petty cash ({pettyCashEntries.length+pettyCashFundLoads.length})</option>
+     <option value="appliances">Home appliances ({appliances.length})</option>
+     <option value="receiveNotes">Delivery notes ({receiveNotes.length})</option>
+     <option value="pendingCalls">Pending calls ({calls.filter(call=>call.status!=='Sorted').length})</option>
+     <option value="archiveCalls">Archive calls ({calls.filter(call=>call.status==='Sorted').length})</option>
+    </select>
+   </label>
   </div>
   {category==='service'&&<RecordsPage page="records" records={serviceRecords} allCount={serviceRecordCount} deletingRecordIds={deletingRecordIds} search={search} setSearch={setSearch} recordType={recordType} setRecordType={setRecordType} loading={loading} readOnly={false} rowActionOverlay tableScrollClass="all-records-table-scroll" onEdit={onEdit} onDelete={onDelete} onBulkSave={onBulkSaveRecord}/>}
   {category==='pettyCash'&&<PettyCashPage entries={pettyCashEntries} fundLoads={pettyCashFundLoads} loading={pettyCashLoading} fundLoadsLoading={pettyCashFundLoadsLoading} readOnly/>}
