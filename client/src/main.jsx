@@ -191,6 +191,8 @@ function App(){
  const [loading,setLoading]=useState(true);
  const [search,setSearch]=useState('');
  const [mobileNav,setMobileNav]=useState(false);
+ const [activeNavBadge,setActiveNavBadge]=useState(()=>pageFromPath(window.location.pathname));
+ const [activeNavBadgeTimer,setActiveNavBadgeTimer]=useState(0);
  const [toast,setToast]=useState(null);
  const [deleteConfirmation,setDeleteConfirmation]=useState('');
  const deleteConfirmationResolver=useRef(null);
@@ -226,6 +228,11 @@ function App(){
    const route=pageRoutes[page]||'/';
    if(window.location.pathname!==route)window.history.pushState({page},'',route);
   },[page]);
+  useEffect(()=>{
+   setActiveNavBadge(page);
+   const timer=window.setTimeout(()=>setActiveNavBadge(null),3000);
+   return()=>window.clearTimeout(timer);
+  },[page,activeNavBadgeTimer]);
   useEffect(()=>{
    const activeLabel=nav.find(item=>item.id===page)?.label||'Dashboard';
    return showSelectedTabBadge(activeLabel,selectedCount);
@@ -484,8 +491,8 @@ function App(){
    <nav>{nav.map(item=>{
     const Icon=item.icon;
     const count=tabCounts[item.id];
-    return <a key={item.id} href={pageRoutes[item.id]} className={`nav-item ${page===item.id?'active':''}`} aria-current={page===item.id?'page':undefined} onClick={event=>{if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;event.preventDefault();setPage(item.id);setEditing(null);setMobileNav(false)}}>
-     <Icon size={18}/><span>{item.label}</span>{count!=null&&count>0&&<span className="nav-count" aria-label={`${count} items`}>{count}</span>}
+    return <a key={item.id} href={pageRoutes[item.id]} className={`nav-item ${page===item.id?'active':''}`} aria-current={page===item.id?'page':undefined} onClick={event=>{if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;event.preventDefault();setActiveNavBadgeTimer(timer=>timer+1);setPage(item.id);setEditing(null);setMobileNav(false)}}>
+     <Icon size={18}/><span>{item.label}</span>{page===item.id&&activeNavBadge===item.id&&count!=null&&count>0&&<span className="nav-count" aria-label={`${count} items`}>{count}</span>}
     </a>;
    })}</nav>
    <div className="sidebar-bottom"><div className="secure-note"><ShieldCheck size={16}/><span>Connected securely</span></div><div className="user-row"><div className="avatar">{user.photoURL?<img src={user.photoURL} alt=""/>:(user.displayName||user.email||'U')[0].toUpperCase()}</div><div className="user-info"><strong>{user.displayName||user.email}</strong><span>{user.email}</span></div><button className="icon-btn" title="Sign out" onClick={async()=>{await clearSession();await signOut(auth)}}><LogOut size={17}/></button></div></div>
