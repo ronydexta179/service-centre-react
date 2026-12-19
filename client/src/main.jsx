@@ -32,7 +32,6 @@ const nav = [
   { id:'dashboard', label:'Dashboard', icon:LayoutDashboard },
   { id:'new', label:'Register a record', icon:FilePlus2 },
   { id:'records', label:'All records', icon:ClipboardList },
-  { id:'status', label:'Work status', icon:Activity },
   { id:'finance', label:'Finance', icon:Wallet },
   { id:'acTeam', label:'AC Team', icon:CalendarDays },
   { id:'appliances', label:'Home appliances', icon:Package },
@@ -45,7 +44,6 @@ const pageRoutes = {
   dashboard:'/',
   new:'/register-a-record',
   records:'/records',
-  status:'/work-status',
   finance:'/finance',
   acTeam:'/ac-team',
   appliances:'/home-appliances',
@@ -206,7 +204,6 @@ function App(){
   storeRepairs:storeRepairs.length,
   receiveNotes:receiveNotes.length,
   pendingCalls:calls.filter(call=>call.status!=='Sorted').length,
-  status:records.length,
  };
  const selectedCount=tabCounts[page];
  useEffect(()=>{if(!auth){setAuthReady(true);return;}return onAuthStateChanged(auth,u=>{
@@ -504,7 +501,6 @@ function App(){
     {page==='dashboard'&&<Dashboard records={records} counts={counts} loading={loading} setPage={setPage} setSearch={setSearch} onEdit={r=>setEditing(r)}/>}
     {page==='new'&&<RecordForm initial={editing} itemTypes={itemTypes} onCreateItemType={createItemType} onDeleteItemType={deleteItemType} onSave={saveRecord} onCancel={()=>{setEditing(null);setPage('records')}}/>}
     {page==='records'&&<AllRecordsPage serviceRecords={records} serviceRecordCount={records.length} deletingRecordIds={deletingRecordIds} pettyCashEntries={pettyCashEntries} pettyCashFundLoads={pettyCashFundLoads} appliances={appliances} receiveNotes={receiveNotes} calls={calls} pettyCashLoading={pettyCashLoading} pettyCashFundLoadsLoading={pettyCashFundLoadsLoading} appliancesLoading={appliancesLoading} receiveNotesLoading={receiveNotesLoading} callsLoading={callsLoading} search={search} setSearch={setSearch} recordType={recordType} setRecordType={setRecordType} loading={loading} onEdit={record=>setEditing(record)} onDelete={removeRecord} onBulkSaveRecord={bulkSaveRecord} onBulkSaveAppliance={(data,id)=>bulkSaveResource('/api/appliances',data,id)} onBulkSaveDeliveryNote={(data,id)=>bulkSaveResource('/api/receive-notes',data,id)}/>}
-    {page==='status'&&<RecordsPage page="status" records={records} allCount={records.length} search={search} setSearch={setSearch} recordType={recordType} setRecordType={setRecordType} loading={loading} onEdit={r=>setEditing(r)} onDelete={removeRecord} onNew={()=>{setEditing(null);setPage('new')}}/>}
     {page==='finance'&&<FinancePage entries={pettyCashEntries} fundLoads={pettyCashFundLoads} pettyCashLoading={pettyCashLoading} fundLoadsLoading={pettyCashFundLoadsLoading} invoices={invoices} invoicesLoading={invoicesLoading} onSaveEntry={(entry,id)=>saveResource('/api/petty-cash','Petty cash entry',entry,id)} onDeleteEntry={removeVerifiedPettyCashResource} onCreateDeleteChallenge={createPettyCashDeleteChallenge} onLoadFunds={(data,id)=>saveResource('/api/petty-cash/loads','Petty cash fund load',data,id)} onSaveInvoice={saveInvoice} onUpdateInvoicePayment={updateInvoicePayment}/>}
     {page==='acTeam'&&<ACTeamPage surveys={acSurveys} loading={acSurveysLoading} invoices={invoices} invoicesLoading={invoicesLoading} onSaveSurvey={(survey,id)=>saveResource('/api/ac-surveys','AC survey',survey,id)} onDeleteSurvey={id=>removeResource('/api/ac-surveys','AC survey',id)} onSaveInvoice={saveInvoice} onUpdateInvoicePayment={updateInvoicePayment}/>}
     {page==='appliances'&&<AppliancesPage entries={appliances} itemTypes={itemTypes} onCreateItemType={createItemType} onDeleteItemType={deleteItemType} loading={appliancesLoading} onSave={(entry,id)=>saveResource('/api/appliances','Home appliance entry',entry,id)} onDelete={id=>removeResource('/api/appliances','Home appliance entry',id)} onBulkSave={(data,id)=>bulkSaveResource('/api/appliances',data,id)}/>}
@@ -1832,8 +1828,7 @@ function CallsPage({calls,loading,view,onSave,onDelete,readOnly=false}){
 }
 
 function RecordsPage({page,records,allCount,search,setSearch,recordType,setRecordType,loading,onEdit,onDelete,onNew,onBulkSave,readOnly=false,rowActionOverlay=false,deletingRecordIds=new Set(),tableScrollClass=''}){
- const title=page==='records'?'All service records':'Work status';
- const [statusFilter,setStatusFilter]=useState('All');
+ const title='All service records';
  const [sort,setSort]=useState('newest');
  const [selectedRecord,setSelectedRecord]=useState(null);
  const [viewingRecord,setViewingRecord]=useState(null);
@@ -1848,15 +1843,7 @@ function RecordsPage({page,records,allCount,search,setSearch,recordType,setRecor
     :[record.jobCard,record.date,hasNoReceivedDate(record)?'N/A':'',record.itemType,record.model,record.customerName,record.replacementModel,record.serial,record.issue,record.contact,record.status];
    return !term||fields.some(value=>String(value??'').toLowerCase().includes(term));
  });
- const statusFilters=[
-   {value:'All',label:'All',count:jobCards.length},
-   {value:'Pending',label:'Pending',count:jobCards.filter(r=>r.status==='Pending').length},
-   {value:'Ready',label:'Ready',count:jobCards.filter(r=>r.status==='Ready').length},
-   {value:'Collected',label:'Collected',count:jobCards.filter(r=>r.status==='Collected').length},
-   {value:'Waiting-Spare',label:'Waiting for spares',count:jobCards.filter(r=>r.status==='Waiting-Spare').length},
-   {value:'Replaced with new',label:'Replaced with new',count:jobCards.filter(r=>r.status==='Replaced with new').length},
- ];
- const visibleRecords=page==='status'&&statusFilter!=='All'?matchingRecords.filter(r=>r.status===statusFilter):matchingRecords;
+ const visibleRecords=matchingRecords;
  const sortDate=record=>isGatePass?record.collectionDate:(hasNoReceivedDate(record)?record.createdAt:record.date);
  const sorted=[...visibleRecords].sort((a,b)=>sort==='oldest'?String(sortDate(a)).localeCompare(String(sortDate(b))):String(sortDate(b)).localeCompare(String(sortDate(a))));
  const recordCount=isGatePass?gatePasses.length:jobCards.length;
@@ -1878,7 +1865,6 @@ function RecordsPage({page,records,allCount,search,setSearch,recordType,setRecor
    </div>}
   {page==='records'&&onBulkSave&&<BulkRecordTools key={isGatePass?'gatePass':'jobCard'} config={isGatePass?BULK_RECORD_CONFIGS.gatePass:BULK_RECORD_CONFIGS.jobCard} records={categoryRecords} onSave={onBulkSave}/>}
   <div className="panel table-panel records-table-panel">
-   {page==='status'&&<div className="status-filter-tabs segmented" role="group" aria-label="Filter records by status">{statusFilters.map(filter=><button key={filter.value} type="button" className={statusFilter===filter.value?'selected':''} aria-pressed={statusFilter===filter.value} onClick={()=>setStatusFilter(filter.value)}>{filter.label}<span className="status-filter-count">{filter.count}</span></button>)}</div>}
     <div className="records-table-heading">
      <div><span className="records-table-heading-icon"><ClipboardList size={17}/></span><div><strong>{isGatePass?'Gate pass register':'Job card register'}</strong><small>{recordCount} total {isGatePass?'gate passes':'job cards'}</small></div></div>
      <span className="records-live-status"><span/> Live updates</span>
