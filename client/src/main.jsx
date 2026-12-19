@@ -1862,8 +1862,12 @@ function RecordsPage({page,records,allCount,search,setSearch,recordType,setRecor
     <button type="button" className={isGatePass?'selected':''} aria-pressed={isGatePass} onClick={()=>setRecordType('gatePass')}>Gate passes<span className="status-filter-count">{gatePasses.length}</span></button>
    </div>}
   {page==='records'&&onBulkSave&&<BulkRecordTools key={isGatePass?'gatePass':'jobCard'} config={isGatePass?BULK_RECORD_CONFIGS.gatePass:BULK_RECORD_CONFIGS.jobCard} records={categoryRecords} onSave={onBulkSave}/>}
-  <div className="panel table-panel">
+  <div className="panel table-panel records-table-panel">
    {page==='status'&&<div className="status-filter-tabs segmented" role="group" aria-label="Filter records by status">{statusFilters.map(filter=><button key={filter.value} type="button" className={statusFilter===filter.value?'selected':''} aria-pressed={statusFilter===filter.value} onClick={()=>setStatusFilter(filter.value)}>{filter.label}<span className="status-filter-count">{filter.count}</span></button>)}</div>}
+    <div className="records-table-heading">
+     <div><span className="records-table-heading-icon"><ClipboardList size={17}/></span><div><strong>{isGatePass?'Gate pass register':'Job card register'}</strong><small>{recordCount} total {isGatePass?'gate passes':'job cards'}</small></div></div>
+     <span className="records-live-status"><span/> Live updates</span>
+    </div>
     <div className="table-toolbar"><RegisterFilters search={search} setSearch={setSearch} sort={sort} setSort={setSort} placeholder={isGatePass?'Search gate pass, model, serial, date, destination, client…':'Search job card, model, serial, contact…'} sortOptions={[{value:'newest',label:'Newest first'},{value:'oldest',label:'Oldest first'}]}/></div>
     {loading?<div className="empty">Loading records…</div>:sorted.length===0?<Empty text={`No matching ${isGatePass?'gate pass':'job card'} records found.`}/>:
      <div className={`table-scroll ${tableScrollClass}`}>{isGatePass?<table className="gate-pass-table">
@@ -1874,12 +1878,13 @@ function RecordsPage({page,records,allCount,search,setSearch,recordType,setRecor
        {!readOnly&&!rowActionOverlay&&<td><div className="action-buttons"><button className="icon-btn" title="Edit gate pass" onClick={()=>onEdit(r)}><Settings size={16}/></button><button className="icon-btn danger" title="Delete gate pass" onClick={()=>onDelete(r.id)}><Trash2 size={16}/></button></div></td>}
       </tr>)}</tbody>
      </table>:<table className="job-card-table">
-      <thead><tr><th>Job card</th><th>Date received</th><th>Item type</th><th>Product</th><th>Issue</th><th>Contact</th><th>Status</th><th>Registered by</th><th>Updated by</th>{!readOnly&&!rowActionOverlay&&<th>Actions</th>}</tr></thead>
+      <thead><tr><th>Job card</th><th>Date received</th><th>Item type</th><th>Product</th><th>Customer</th><th>Issue</th><th>Contact</th><th>Status</th><th>Registered by</th><th>Updated by</th>{!readOnly&&!rowActionOverlay&&<th>Actions</th>}</tr></thead>
       <tbody>{sorted.map(r=><tr key={r.id} className={`${rowActionOverlay?'record-action-row':''} ${deletingRecordIds.has(r.id)?'is-deleting':''}`} tabIndex={rowActionOverlay?0:undefined} aria-label={rowActionOverlay?`Actions for job card ${r.jobCard}`:undefined} onClick={event=>openRecordActions(event,r)} onKeyDown={event=>{if(rowActionOverlay&&event.target===event.currentTarget&&(event.key==='Enter'||event.key===' ')){event.preventDefault();setSelectedRecord(r);}}}>
        <td><strong className="job-number">{r.jobCard}</strong></td>
        <td>{receivedDateDisplay(r)}</td>
        <td>{r.itemType||'Uncategorized'}</td>
        <td><strong>{r.model}</strong><small>{r.serial||'No serial'}</small><small>{r.technician||'Unassigned'}</small>{r.status==='Replaced with new'&&r.replacementModel&&<small>New item: {r.replacementModel}</small>}</td>
+       <td><strong>{r.customerName||'—'}</strong></td>
        <td className="issue-cell" title={r.issue}>{r.issue}</td>
        <td>{r.contact}</td>
        <td><StatusBadge status={r.status} category={r.readyCategory}/></td>

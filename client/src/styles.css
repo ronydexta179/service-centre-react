@@ -89,6 +89,48 @@
 .all-records-tabs .segmented-tab.selected{border-color:#167c78;background:#167c7812;color:#167c78}
 .all-records-category-select select{min-height:38px;border:1px solid #dfe6eb;border-radius:6px;background:#fff;color:#526477;padding:8px 34px 8px 10px;font-size:12px;font-weight:700;cursor:pointer}
 .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.records-table-panel{border-radius:12px;box-shadow:0 8px 24px #1b34450d}
+.records-table-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:15px 18px;border-bottom:1px solid #edf1f3;background:linear-gradient(90deg,#fbfdfd 0%,#fff 100%)}
+.records-table-heading>div{display:flex;align-items:center;gap:10px}
+.records-table-heading-icon{width:36px;height:36px;border-radius:9px;background:#e8f3f2;color:#167c78;display:grid;place-items:center}
+.records-table-heading strong{display:block;font:700 13px Manrope;color:#2b4053}
+.records-table-heading small{display:block;margin-top:3px;color:#94a0ac;font-size:9px}
+.records-live-status{display:inline-flex;align-items:center;gap:7px;color:#72879a;font-size:9px;font-weight:700}
+.records-live-status>span{width:7px;height:7px;border-radius:50%;background:#43a88b;box-shadow:0 0 0 3px #43a88b18}
+.records-table-panel .table-toolbar{background:#fff}
+.records-table-panel table{min-width:1320px;table-layout:fixed}
+.records-table-panel .gate-pass-table{min-width:1120px}
+.records-table-panel th{height:42px;padding:12px 10px;border-bottom:1px solid #dde7e8;background:#f4f7f8;color:#718293;font-size:8.5px}
+.records-table-panel td{height:68px;padding:11px 10px;border-top:1px solid #edf1f3;font-size:11px;line-height:1.45}
+.records-table-panel tbody tr:nth-child(even) td{background:#fbfcfd}
+.records-table-panel tbody tr:hover td{background:#f1f7f6!important}
+.records-table-panel th:nth-child(1){width:110px}
+.records-table-panel th:nth-child(2){width:115px}
+.records-table-panel th:nth-child(3){width:105px}
+.records-table-panel th:nth-child(4){width:180px}
+.records-table-panel th:nth-child(5){width:135px}
+.records-table-panel th:nth-child(6){width:210px}
+.records-table-panel th:nth-child(7){width:120px}
+.records-table-panel th:nth-child(8){width:145px}
+.records-table-panel th:nth-child(9){width:125px}
+.records-table-panel th:nth-child(10){width:125px}
+.records-table-panel td strong{font-size:11px}
+.records-table-panel td small{font-size:9px}
+.records-table-panel .job-number{font-size:12px;font-variant-numeric:tabular-nums}
+.records-table-panel .issue-cell{max-width:none;white-space:normal;display:table-cell}
+.records-table-panel .badge{border:1px solid transparent;border-radius:999px;padding:6px 9px;font-size:9px}
+.records-table-panel .badge.pending{border-color:#f1dfbc;background:#fff7e8}
+.records-table-panel .badge.ready,.records-table-panel .badge.collected{border-color:#bfe0d3;background:#edf8f4}
+.records-table-panel .badge.spares{border-color:#ddd5ec;background:#f5f2fa}
+.records-table-panel .badge.replaced{border-color:#d0daec;background:#eff4fb;color:#476895}
+.records-table-panel .table-foot{min-height:44px;align-items:center;background:#fbfcfd;color:#8796a4;font-size:10px}
+.records-table-panel .table-foot>span{color:#5b9b8f;font-weight:700}
+@media(max-width:560px){
+ .records-table-heading{align-items:flex-start;padding:13px 14px}
+ .records-live-status{margin-top:7px}
+ .records-table-panel table{min-width:1320px}
+ .records-table-panel .gate-pass-table{min-width:1120px}
+}
 .call-view-tabs{width:max-content;margin:-8px 0 18px}
 .call-view-tabs button{display:flex;align-items:center;gap:7px}
 .record-type-tabs{width:max-content;margin:-8px 0 18px}
