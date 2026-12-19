@@ -232,6 +232,12 @@ function App(){
   },[page,selectedCount]);
  useEffect(()=>{if(!mobileNav)return;const closeOnOutsideClick=(event)=>{if(!(event.target instanceof Element)||!event.target.closest('.sidebar.open, .mobile-menu'))setMobileNav(false);};const closeOnEscape=event=>{if(event.key==='Escape')setMobileNav(false);};document.addEventListener('pointerdown',closeOnOutsideClick);document.addEventListener('keydown',closeOnEscape);return()=>{document.removeEventListener('pointerdown',closeOnOutsideClick);document.removeEventListener('keydown',closeOnEscape);};},[mobileNav]);
  useEffect(()=>{
+  if(!mobileNav)return;
+  const previousOverflow=document.body.style.overflow;
+  document.body.style.overflow='hidden';
+  return()=>{document.body.style.overflow=previousOverflow;};
+ },[mobileNav]);
+ useEffect(()=>{
   if(!user){setRecords([]);setItemTypes([]);setDeliveryLocations([]);deletingRecordIdsRef.current=new Set();setDeletingRecordIds(new Set());setPettyCashEntries([]);setPettyCashFundLoads([]);setAppliances([]);setStoreRepairs([]);setReceiveNotes([]);setCalls([]);setAcSurveys([]);setInvoices([]);setPettyCashLoading(false);setPettyCashFundLoadsLoading(false);setAppliancesLoading(false);setStoreRepairsLoading(false);setReceiveNotesLoading(false);setCallsLoading(false);setAcSurveysLoading(false);setInvoicesLoading(false);setLoading(false);return;}
   let active=true;
   let socket;
@@ -477,12 +483,14 @@ function App(){
    <div className="workspace-label">WORKSPACE</div>
    <nav>{nav.map(item=>{
     const Icon=item.icon;
-    return <a key={item.id} href={pageRoutes[item.id]} className={`nav-item ${page===item.id?'active':''}`} onClick={event=>{if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;event.preventDefault();setPage(item.id);setEditing(null);setMobileNav(false)}}>
-     <Icon size={18}/><span>{item.label}</span>
+    const count=tabCounts[item.id];
+    return <a key={item.id} href={pageRoutes[item.id]} className={`nav-item ${page===item.id?'active':''}`} aria-current={page===item.id?'page':undefined} onClick={event=>{if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;event.preventDefault();setPage(item.id);setEditing(null);setMobileNav(false)}}>
+     <Icon size={18}/><span>{item.label}</span>{count!=null&&count>0&&<span className="nav-count" aria-label={`${count} items`}>{count}</span>}
     </a>;
    })}</nav>
    <div className="sidebar-bottom"><div className="secure-note"><ShieldCheck size={16}/><span>Connected securely</span></div><div className="user-row"><div className="avatar">{user.photoURL?<img src={user.photoURL} alt=""/>:(user.displayName||user.email||'U')[0].toUpperCase()}</div><div className="user-info"><strong>{user.displayName||user.email}</strong><span>{user.email}</span></div><button className="icon-btn" title="Sign out" onClick={async()=>{await clearSession();await signOut(auth)}}><LogOut size={17}/></button></div></div>
   </aside>
+  {mobileNav&&<button type="button" className="sidebar-backdrop" aria-label="Close navigation" onClick={()=>setMobileNav(false)}/>}
   <main className="main-area">
    <header className="topbar"><button className="mobile-menu icon-btn" aria-label="Open navigation" aria-controls="workspace-navigation" aria-expanded={mobileNav} onClick={()=>setMobileNav(true)}><Menu/></button><div><p className="breadcrumb">WORKSPACE <span>/</span> {active.toUpperCase()}</p><h2>{active}</h2></div><div className="top-actions"><div className="today-chip"><CalendarDays size={15}/>{formatDate(today())}</div><div className="top-avatar" title={user.displayName||user.email}>{user.photoURL?<img src={user.photoURL} alt=""/>:(user.displayName||user.email||'U')[0].toUpperCase()}</div></div></header>
    <div className="content">
