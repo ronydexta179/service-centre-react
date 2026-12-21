@@ -60,9 +60,6 @@
 .forgot-password{display:flex;justify-content:flex-end;margin-top:-10px}
 .forgot-password .link{padding:0}
 .success{font-size:11px;color:#287a61;background:#e6f4ee;padding:9px;border-radius:5px}
-.toast-success{background:#e6f4ee;color:#287a61;border:1px solid #cce8dc}
-.toast-error{background:#fff0ef;color:#b34f48;border:1px solid #f3d0cd}
-.toast-warning{background:#fff4df;color:#a8731c;border:1px solid #f0dfbd}
 .sidebar{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#49627c #142b45}
 .sidebar::-webkit-scrollbar{width:7px}
 .sidebar::-webkit-scrollbar-thumb{background:#49627c;border-radius:8px}
@@ -874,14 +871,8 @@ table{font-size:11px}
  font-weight:600;
  line-height:1.5;
 }
-.toast>svg{flex:none;width:32px;height:32px;padding:7px;border-radius:8px}
+.toast>svg{flex:none;width:32px;height:32px;padding:7px;border-radius:8px;background:#eceeef;color:#50555b}
 .toast>span{min-width:0;overflow-wrap:anywhere}
-.toast-success{border-left-color:#287a61}
-.toast-success>svg{background:#e6f4ee;color:#216b54}
-.toast-warning{border-left-color:#a8731c}
-.toast-warning>svg{background:#fff4df;color:#865b12}
-.toast-error{border-left-color:#b34f48}
-.toast-error>svg{background:#fff0ef;color:#a33e37}
 @media(max-width:560px){.toast{max-width:none}}
 .empty{color:#969ba1}
 .empty strong{color:#555b62}
