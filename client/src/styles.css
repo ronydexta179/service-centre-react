@@ -859,7 +859,30 @@ table{font-size:11px}
 .auth-card,.setup-card{box-shadow:0 18px 50px rgba(35,38,42,.10)}
 .google-auth-button{background:#fff;border:1px solid #d7dade;color:#4c5156}
 .google-auth-button:hover{background:#f6f7f7}
-.toast{background:#303438;border:1px solid #484c51;box-shadow:0 10px 28px rgba(28,31,34,.24)}
+.toast{
+ z-index:50;
+ max-width:min(420px,calc(100vw - 50px));
+ gap:12px;
+ padding:12px 15px;
+ border:1px solid #dadddf;
+ border-left:4px solid #777d84;
+ border-radius:10px;
+ background:#fff;
+ color:#303438;
+ box-shadow:0 10px 28px rgba(28,31,34,.18);
+ font-size:12px;
+ font-weight:600;
+ line-height:1.5;
+}
+.toast>svg{flex:none;width:32px;height:32px;padding:7px;border-radius:8px}
+.toast>span{min-width:0;overflow-wrap:anywhere}
+.toast-success{border-left-color:#287a61}
+.toast-success>svg{background:#e6f4ee;color:#216b54}
+.toast-warning{border-left-color:#a8731c}
+.toast-warning>svg{background:#fff4df;color:#865b12}
+.toast-error{border-left-color:#b34f48}
+.toast-error>svg{background:#fff0ef;color:#a33e37}
+@media(max-width:560px){.toast{max-width:none}}
 .empty{color:#969ba1}
 .empty strong{color:#555b62}
 .empty-icon{background:#eceeef;color:#747b82}

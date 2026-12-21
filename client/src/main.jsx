@@ -561,7 +561,7 @@ function App(){
     <p className="muted">{deleteConfirmation}</p>
     <div className="delete-confirmation-actions"><button type="button" className="secondary" onClick={()=>resolveDeleteConfirmation(false)}>Cancel</button><button type="button" className="secondary danger-action" onClick={()=>resolveDeleteConfirmation(true)}>Delete</button></div>
   </Overlay>}
-  {toast&&<div className={`toast toast-${toast.type}`} role="status" aria-live="polite">{toast.type==='success'?<Check size={16} aria-hidden="true"/>:toast.type==='warning'?<Activity size={16} aria-hidden="true"/>:<X size={16} aria-hidden="true"/>}{toast.message}</div>}
+  {toast&&<div className={`toast toast-${toast.type}`} role="status" aria-live="polite">{toast.type==='success'?<Check size={16} aria-hidden="true"/>:toast.type==='warning'?<Activity size={16} aria-hidden="true"/>:<X size={16} aria-hidden="true"/>}<span>{toast.message}</span></div>}
  </div>
 }
 function FinancePage({entries,fundLoads,pettyCashLoading,fundLoadsLoading,invoices,invoicesLoading,onSaveEntry,onDeleteEntry,onCreateDeleteChallenge,onLoadFunds,onSaveInvoice,onUpdateInvoicePayment}){
