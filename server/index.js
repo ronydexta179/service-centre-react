@@ -11,7 +11,7 @@ import { createServer } from 'node:http';
 import { Server } from 'socket.io';
 import cookieParser from 'cookie-parser';
 import jwt from 'jsonwebtoken';
-import { exportGoogleSheetsReport } from './googleSheetsReport.js';
+import { exportGoogleSheetsReport, sheetsExportErrorMessage } from './googleSheetsReport.js';
 import { StoreRepair, StoreRepairCategory } from './storeRepair.js';
 import { createNumberedRecord, updateNumberedRecord } from './serviceRecordNumbers.js';
 
@@ -457,11 +457,11 @@ app.post('/api/reports/google-sheets', route(async (req, res) => {
   try {
     res.json(await exportGoogleSheetsReport(req.body));
   } catch (error) {
-    if (error.code === 'INVALID_REPORT' || error.code === 'SHEETS_NOT_CONFIGURED') {
+    if (['INVALID_REPORT', 'SHEETS_NOT_CONFIGURED', 'SHEETS_CREDENTIALS_MISSING', 'SHEETS_CREDENTIALS_INVALID'].includes(error.code)) {
       return res.status(error.statusCode).json({ error: error.message });
     }
     console.error('Google Sheets report export failed:', error);
-    res.status(502).json({ error: 'Could not export to Google Sheets. Check the spreadsheet configuration and permissions.' });
+    res.status(502).json({ error: sheetsExportErrorMessage(error) });
   }
 }));
 

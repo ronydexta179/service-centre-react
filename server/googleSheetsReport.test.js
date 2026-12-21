@@ -1,6 +1,8 @@
 import { strict as assert } from 'node:assert';
+import { dirname, resolve } from 'node:path';
 import { test } from 'node:test';
-import { exportGoogleSheetsReport } from './googleSheetsReport.js';
+import { fileURLToPath } from 'node:url';
+import { exportGoogleSheetsReport, resolveSheetsCredentialPath, sheetsCredentialOptions, sheetsExportErrorMessage } from './googleSheetsReport.js';
 
 function mockSheets(existingSheets = []) {
   const calls = [];
@@ -52,4 +54,34 @@ test('rejects invalid reports and surfaces Sheets errors', async () => {
   assert.equal(mock.calls.length, 0);
   mock.sheets.spreadsheets.batchUpdate = async () => { throw new Error('permission denied'); };
   await assert.rejects(exportGoogleSheetsReport({ category: 'ward', rows: [['x']] }, { spreadsheetId: 'id', sheets: mock.sheets }), /permission denied/);
+});
+
+test('resolves key files relative to the working directory or server directory', () => {
+  const serverDir = dirname(fileURLToPath(import.meta.url));
+  const rootDir = resolve(serverDir, '..');
+  assert.equal(resolveSheetsCredentialPath('package.json', rootDir), resolve(rootDir, 'package.json'));
+  assert.equal(resolveSheetsCredentialPath('googleSheetsReport.js', rootDir), resolve(serverDir, 'googleSheetsReport.js'));
+  assert.throws(() => resolveSheetsCredentialPath('nonexistent-sheets-key.json', rootDir), { code: 'SHEETS_CREDENTIALS_MISSING' });
+});
+
+test('prefers explicit Sheets credentials to Firebase fallback credentials', () => {
+  const serverFile = fileURLToPath(import.meta.url);
+  assert.deepEqual(sheetsCredentialOptions({
+    GOOGLE_SHEETS_SERVICE_ACCOUNT_PATH: serverFile,
+    FIREBASE_SERVICE_ACCOUNT_JSON: '{"client_email":"fallback"}',
+  }), { keyFile: serverFile });
+  assert.deepEqual(sheetsCredentialOptions({
+    GOOGLE_SHEETS_SERVICE_ACCOUNT_JSON: '{"client_email":"sheets"}',
+    GOOGLE_SHEETS_SERVICE_ACCOUNT_PATH: serverFile,
+  }), { credentials: { client_email: 'sheets' } });
+  assert.deepEqual(sheetsCredentialOptions({ FIREBASE_SERVICE_ACCOUNT_JSON: '{"client_email":"fallback"}' }), { credentials: { client_email: 'fallback' } });
+  assert.throws(() => sheetsCredentialOptions({ GOOGLE_SHEETS_SERVICE_ACCOUNT_JSON: 'invalid' }), { code: 'SHEETS_CREDENTIALS_INVALID' });
+});
+
+test('reports actionable Google errors without exposing response details', () => {
+  assert.match(sheetsExportErrorMessage({ response: { status: 403, data: { message: 'private' } } }), /share the spreadsheet.*Editor/i);
+  assert.match(sheetsExportErrorMessage({ response: { status: 404 } }), /check its ID/i);
+  assert.match(sheetsExportErrorMessage({ response: { status: 429 } }), /try again/i);
+  assert.match(sheetsExportErrorMessage({ code: 'ENOTFOUND' }), /network/i);
+  assert.doesNotMatch(sheetsExportErrorMessage({ response: { status: 403, data: { message: 'private' } } }), /private/);
 });

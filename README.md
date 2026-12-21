@@ -30,6 +30,8 @@ Requirements: Node.js 20 or later, a MongoDB replica set or Atlas cluster with t
 
 Automatic Google Sheets backups are disabled. Existing backup tabs and MongoDB backup-queue collections are left untouched; stop older server instances to prevent them from continuing backup writes. On-demand exports create or replace the contents of a separate `Report - ...` tab for each report category, without changing other tabs. Keep service-account keys private and never commit them.
 
+For a Sheets key file, relative paths are checked from the server process's working directory first, then from `server/`. Explicit Google Sheets credentials take precedence over Firebase credentials. On hosted servers, configure credentials and spreadsheet access on the API host, not just on the local machine. Export errors distinguish missing credentials, permission problems, and other Google API failures; check the API server logs for further details.
+
 Firestore is not used; no Firestore database or rules are needed.
 
 ## Run locally
