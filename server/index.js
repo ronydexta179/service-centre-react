@@ -11,7 +11,7 @@ import { createServer } from 'node:http';
 import { Server } from 'socket.io';
 import cookieParser from 'cookie-parser';
 import jwt from 'jsonwebtoken';
-import { createGoogleSheetsBackup } from './googleSheetsBackup.js';
+import { exportGoogleSheetsReport } from './googleSheetsReport.js';
 import { StoreRepair, StoreRepairCategory } from './storeRepair.js';
 import { createNumberedRecord, updateNumberedRecord } from './serviceRecordNumbers.js';
 
@@ -277,7 +277,6 @@ invoiceSchema.pre('validate', function calculateInvoiceTotals() {
 });
 
 const Invoice = mongoose.model('Invoice', invoiceSchema);
-const googleSheetsBackup = createGoogleSheetsBackup(mongoose);
 const app = express();
 const httpServer = createServer(app);
 const corsOrigin = (origin, callback) => {
@@ -292,6 +291,7 @@ const pettyCashDeleteChallenges = new Map();
 const pettyCashDeleteChallengeTtl = 5 * 60 * 1000;
 
 app.use(cors({ origin: corsOrigin, credentials: true }));
+app.use('/api/reports/google-sheets', express.json({ limit: '5mb' }));
 app.use(express.json({ limit: '32kb' }));
 app.use(cookieParser());
 app.get('/health', (_req, res) => res.json({ status: 'ok' }));
@@ -449,21 +449,21 @@ async function markMatchingJobCardsCollected(gatePass, actor) {
     jobCard.replacementModel = '';
     jobCard.updatedBy = usernameFor(actor);
     await jobCard.save();
-    await queueGoogleSheetsBackup('jobCard', jobCard);
   }
   return matchingJobCards.map(serialize);
 }
 
-async function queueGoogleSheetsBackup(entityType, record) {
+app.post('/api/reports/google-sheets', route(async (req, res) => {
   try {
-    await googleSheetsBackup.enqueue(entityType, record);
+    res.json(await exportGoogleSheetsReport(req.body));
   } catch (error) {
-    throw Object.assign(new Error('Record was saved to MongoDB, but its Google Sheets backup could not be queued. Refresh before retrying and contact an administrator.'), {
-      statusCode: 503,
-      cause: error,
-    });
+    if (error.code === 'INVALID_REPORT' || error.code === 'SHEETS_NOT_CONFIGURED') {
+      return res.status(error.statusCode).json({ error: error.message });
+    }
+    console.error('Google Sheets report export failed:', error);
+    res.status(502).json({ error: 'Could not export to Google Sheets. Check the spreadsheet configuration and permissions.' });
   }
-}
+}));
 
 app.get('/api/records', route(async (_req, res) => {
   const records = await ServiceRecord.find().sort({ createdAt: -1 }).lean();
@@ -538,7 +538,6 @@ app.post('/api/records', route(async (req, res) => {
   const allowDuplicate = allowDuplicateNumber(req.body);
   const record = await createNumberedRecord(mongoose, ServiceRecord, RecordNumberLock, fields, actor, allowDuplicate);
   const collectedJobCards = record.recordType === 'gatePass' ? await markMatchingJobCardsCollected(record, req.user) : [];
-  await queueGoogleSheetsBackup(record.recordType === 'gatePass' ? 'gatePass' : 'jobCard', record);
   io.emit('records:changed');
   res.status(201).json({ ...serialize(record), collectedJobCards });
 }));
@@ -549,7 +548,6 @@ app.put('/api/records/:id', route(async (req, res) => {
   const allowDuplicate = allowDuplicateNumber(req.body);
   const saved = await updateNumberedRecord(mongoose, ServiceRecord, RecordNumberLock, req.params.id, changes, usernameFor(req.user), allowDuplicate);
   const collectedJobCards = saved.recordType === 'gatePass' ? await markMatchingJobCardsCollected(saved, req.user) : [];
-  await queueGoogleSheetsBackup(saved.recordType === 'gatePass' ? 'gatePass' : 'jobCard', saved);
   io.emit('records:changed');
   res.json({ ...serialize(saved), collectedJobCards });
 }));
@@ -562,7 +560,7 @@ app.delete('/api/records/:id', route(async (req, res) => {
   res.status(204).end();
 }));
 
-function registerCrudRoutes(path, Model, fields, eventName, resourceName, { updateResource, deleteGuard, backupEntityType }) {
+function registerCrudRoutes(path, Model, fields, eventName, resourceName, { updateResource, deleteGuard }) {
   const serializeResource = (resource) => {
     const { _id, ...data } = typeof resource.toObject === 'function' ? resource.toObject() : resource;
     return { ...data, id: _id.toString() };
@@ -580,7 +578,6 @@ function registerCrudRoutes(path, Model, fields, eventName, resourceName, { upda
       createdBy: actor,
       updatedBy: actor,
     });
-    await queueGoogleSheetsBackup(backupEntityType, resource);
     io.emit(eventName);
     res.status(201).json(serializeResource(resource));
   }));
@@ -593,7 +590,6 @@ function registerCrudRoutes(path, Model, fields, eventName, resourceName, { upda
       ? await updateResource(req.params.id, changes, req.user)
       : await Model.findByIdAndUpdate(req.params.id, changes, { returnDocument: 'after', runValidators: true });
     if (!resource) return res.status(404).json({ error: `${resourceName} not found.` });
-    await queueGoogleSheetsBackup(backupEntityType, resource);
     io.emit(eventName);
     res.json(serializeResource(resource));
   }));
@@ -683,25 +679,15 @@ const pettyCashFundLoadDeleteGuard = registerPettyCashDeleteProtection('/api/pet
 registerCrudRoutes('/api/petty-cash', PettyCashEntry, ['date', 'time', 'whereUsed', 'amount'], 'petty-cash:changed', 'Petty cash entry', {
   updateResource: auditPettyCashEdits(PettyCashEntry),
   deleteGuard: pettyCashEntryDeleteGuard,
-  backupEntityType: 'pettyCashEntry',
 });
 registerCrudRoutes('/api/petty-cash/loads', PettyCashFundLoad, ['date', 'time', 'amount'], 'petty-cash:changed', 'Petty cash fund load', {
   updateResource: auditPettyCashEdits(PettyCashFundLoad),
   deleteGuard: pettyCashFundLoadDeleteGuard,
-  backupEntityType: 'pettyCashFundLoad',
 });
-registerCrudRoutes('/api/appliances', HomeAppliance, ['date', 'item', 'model', 'name', 'contact', 'location', 'issue', 'status', 'technician', 'purchaseDate'], 'appliances:changed', 'Home appliance', {
-  backupEntityType: 'homeAppliance',
-});
-registerCrudRoutes('/api/calls', CallRecord, ['callerName', 'recordedDate', 'recordedTime', 'issue', 'status'], 'calls:changed', 'Call', {
-  backupEntityType: 'call',
-});
-registerCrudRoutes('/api/ac-surveys', AcSurvey, ['clientName', 'clientContact', 'clientEmail', 'siteLocation', 'surveyDate', 'surveyTime', 'visitDate', 'visitTime', 'acType', 'capacity', 'units', 'surveyNotes', 'requirements', 'status'], 'ac-surveys:changed', 'AC survey', {
-  backupEntityType: 'acSurvey',
-});
-registerCrudRoutes('/api/receive-notes', ReceiveNote, ['location', 'fromWhere', 'toWhere', 'deliveryDate', 'item', 'model', 'serial', 'items'], 'receive-notes:changed', 'Delivery note', {
-  backupEntityType: 'receiveNote',
-});
+registerCrudRoutes('/api/appliances', HomeAppliance, ['date', 'item', 'model', 'name', 'contact', 'location', 'issue', 'status', 'technician', 'purchaseDate'], 'appliances:changed', 'Home appliance', {});
+registerCrudRoutes('/api/calls', CallRecord, ['callerName', 'recordedDate', 'recordedTime', 'issue', 'status'], 'calls:changed', 'Call', {});
+registerCrudRoutes('/api/ac-surveys', AcSurvey, ['clientName', 'clientContact', 'clientEmail', 'siteLocation', 'surveyDate', 'surveyTime', 'visitDate', 'visitTime', 'acType', 'capacity', 'units', 'surveyNotes', 'requirements', 'status'], 'ac-surveys:changed', 'AC survey', {});
+registerCrudRoutes('/api/receive-notes', ReceiveNote, ['location', 'fromWhere', 'toWhere', 'deliveryDate', 'item', 'model', 'serial', 'items'], 'receive-notes:changed', 'Delivery note', {});
 app.get('/api/delivery-locations', route(async (_req, res) => {
   const [stored, usedFrom, usedTo, usedLegacy] = await Promise.all([
     DeliveryLocation.find().sort({ name: 1 }).select('name').lean(),
@@ -805,7 +791,6 @@ registerCrudRoutes('/api/store-repairs', StoreRepair, ['store', 'jobCardOrCustom
     item.set(changes);
     return item.save();
   },
-  backupEntityType: 'storeRepair',
 });
 registerCrudRoutes('/api/invoices', Invoice, ['department', 'paymentStatus', 'invoiceDate', 'dueDate', 'clientName', 'clientContact', 'clientEmail', 'billingAddress', 'paymentTerms', 'bankName', 'payBillNumber', 'accountNumber', 'currency', 'taxRate', 'lineItems'], 'invoices:changed', 'Invoice', {
   updateResource: async (id, changes, user) => {
@@ -818,7 +803,6 @@ registerCrudRoutes('/api/invoices', Invoice, ['department', 'paymentStatus', 'in
     invoice.updatedBy = usernameFor(user);
     return invoice.save();
   },
-  backupEntityType: 'invoice',
 });
 
 const clientDist = resolve(process.cwd(), 'client', 'dist');
@@ -871,19 +855,6 @@ async function start() {
     }
   }
   console.log(`MongoDB connected: ${mongoose.connection.name}`);
-  await googleSheetsBackup.backfill([
-    { entityType: 'jobCard', model: ServiceRecord, filter: { recordType: { $ne: 'gatePass' } } },
-    { entityType: 'gatePass', model: ServiceRecord, filter: { recordType: 'gatePass' } },
-    { entityType: 'pettyCashEntry', model: PettyCashEntry },
-    { entityType: 'pettyCashFundLoad', model: PettyCashFundLoad },
-    { entityType: 'homeAppliance', model: HomeAppliance },
-    { entityType: 'call', model: CallRecord },
-    { entityType: 'acSurvey', model: AcSurvey },
-    { entityType: 'receiveNote', model: ReceiveNote },
-    { entityType: 'storeRepair', model: StoreRepair },
-    { entityType: 'invoice', model: Invoice },
-  ]);
-  googleSheetsBackup.start();
   httpServer.listen(port, () => console.log(`Service Centre API listening on port ${port}`));
 }
 

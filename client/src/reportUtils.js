@@ -44,3 +44,16 @@ export function reportCsvRows(headers, data, groups, title, unit) {
   ...groups.map(group => [...headers.map(() => ''), group.label, group.count, group.share]),
  ];
 }
+
+export function reportSheetRows({ title, period, itemType, headers, data, groups, breakdownTitle, breakdownUnit, totals, note }) {
+ return [
+  [title],
+  ['Period', period],
+  ...(itemType ? [['Item type', itemType]] : []),
+  ...(totals.length ? [[], ...totals] : []),
+  ...(groups.length ? [[], [breakdownTitle], ['Group', `Count (${breakdownUnit})`, 'Share (%)'],
+   ...groups.map(group => [group.label, group.count, group.share])] : []),
+  [], [title], headers, ...data.map(row => row.map(value => value ?? '')),
+  [], ['Note', note],
+ ];
+}

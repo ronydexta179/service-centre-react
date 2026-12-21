@@ -6,7 +6,7 @@ import { auth, firebaseConfigured } from './firebase';
 import { apiRequest, clearSession, connectRealtime, createSession } from './api';
 import { BULK_RECORD_CONFIGS } from './bulkRecordConfig';
 import { formatDate } from './dateUtils';
-import { reportBreakdown, reportCsvRows, reportDateInRange, wardMovementShares } from './reportUtils';
+import { reportBreakdown, reportCsvRows, reportDateInRange, reportSheetRows, wardMovementShares } from './reportUtils';
 import { decodeSerial, isTvItem, readModelFromFrame, scanLabel } from './labelOcr';
 import { showSelectedTabBadge } from './tabBadge';
 import { compareRecordNumbers } from './recordNumbers';
@@ -553,7 +553,7 @@ function App(){
     {page==='storeRepairs'&&<StoreRepairsPage entries={storeRepairs} categories={storeCategories} onCreateCategory={createStoreCategory} onDeleteCategory={deleteStoreCategory} loading={storeRepairsLoading} onExit={()=>setPage('dashboard')} onSave={(entry,id)=>saveResource('/api/store-repairs','Store repair item',entry,id)} onDelete={id=>removeResource('/api/store-repairs','Store repair item',id)} onBulkSave={(data,id)=>bulkSaveResource('/api/store-repairs',data,id)}/>}
     {page==='receiveNotes'&&<DeliveryNotesPage entries={receiveNotes} itemTypes={itemTypes} deliveryLocations={deliveryLocations} onCreateItemType={createItemType} onDeleteItemType={deleteItemType} onCreateDeliveryLocation={createDeliveryLocation} onDeleteDeliveryLocation={deleteDeliveryLocation} loading={receiveNotesLoading} onSave={(note,id)=>saveResource('/api/receive-notes','Delivery note',note,id)} onDelete={id=>removeResource('/api/receive-notes','Delivery note',id)} onBulkSave={(data,id)=>bulkSaveResource('/api/receive-notes',data,id)}/>}
     {page==='pendingCalls'&&<CallsPage calls={calls} loading={callsLoading} view="pending" onSave={(call,id)=>saveResource('/api/calls','Call',call,id)} onDelete={id=>removeResource('/api/calls','Call',id)}/>}
-    {page==='reports'&&<Reports records={records} appliances={appliances} invoices={invoices} pettyCashEntries={pettyCashEntries} pettyCashFundLoads={pettyCashFundLoads} receiveNotes={receiveNotes} calls={calls} loading={loading} appliancesLoading={appliancesLoading} invoicesLoading={invoicesLoading} pettyCashLoading={pettyCashLoading} fundLoadsLoading={pettyCashFundLoadsLoading} receiveNotesLoading={receiveNotesLoading} callsLoading={callsLoading}/>}
+    {page==='reports'&&<Reports user={user} records={records} appliances={appliances} invoices={invoices} pettyCashEntries={pettyCashEntries} pettyCashFundLoads={pettyCashFundLoads} receiveNotes={receiveNotes} calls={calls} loading={loading} appliancesLoading={appliancesLoading} invoicesLoading={invoicesLoading} pettyCashLoading={pettyCashLoading} fundLoadsLoading={pettyCashFundLoadsLoading} receiveNotesLoading={receiveNotesLoading} callsLoading={callsLoading}/>}
     {editing&&page!=='new'&&<RecordForm initial={editing} itemTypes={itemTypes} onCreateItemType={createItemType} onDeleteItemType={deleteItemType} onSave={saveRecord} onCancel={()=>setEditing(null)} overlay/>}
    </div>
   </main>
@@ -1967,7 +1967,7 @@ function RecordsPage({page,records,allCount,search,setSearch,recordType,setRecor
  </>
 }
 
-function Reports({records,appliances,invoices,pettyCashEntries,pettyCashFundLoads,receiveNotes,calls,loading,appliancesLoading,invoicesLoading,pettyCashLoading,fundLoadsLoading,receiveNotesLoading,callsLoading}){
+function Reports({user,records,appliances,invoices,pettyCashEntries,pettyCashFundLoads,receiveNotes,calls,loading,appliancesLoading,invoicesLoading,pettyCashLoading,fundLoadsLoading,receiveNotesLoading,callsLoading}){
  const [category,setCategory]=useState('ward');
  const [period,setPeriod]=useState('weekly');
  const [anchor,setAnchor]=useState(today());
@@ -1975,6 +1975,9 @@ function Reports({records,appliances,invoices,pettyCashEntries,pettyCashFundLoad
  const [toDate,setToDate]=useState('');
  const [selectedType,setSelectedType]=useState('All');
  const [exportType,setExportType]=useState('csv');
+ const [sheetsExporting,setSheetsExporting]=useState(false);
+ const [sheetsResult,setSheetsResult]=useState(null);
+ const [sheetsError,setSheetsError]=useState('');
  const categoryTypes=useMemo(()=>{
   const values=category==='homeAppliances'?appliances.map(entry=>entry.item?.trim()||'Uncategorized'):category==='deliveryNotes'?receiveNotes.map(entry=>entry.item?.trim()||'Uncategorized'):records.map(record=>record.itemType?.trim()||'Uncategorized');
   return Array.from(new Set(values)).sort((a,b)=>a.localeCompare(b));
@@ -2059,7 +2062,22 @@ function Reports({records,appliances,invoices,pettyCashEntries,pettyCashFundLoad
   link.click();
   URL.revokeObjectURL(url);
  };
- const exportReport=()=>{
+ const exportReport=async()=>{
+  if(exportType==='googleSheets'){
+   setSheetsExporting(true);setSheetsResult(null);setSheetsError('');
+   try{
+    const {headers,data}=exportData();
+    const totals=category==='finance'?[
+     ['Total invoiced (KES)',invoiceTotalCents/100],['Funds loaded (KES)',fundsTotalCents/100],
+     ['Petty-cash expenses (KES)',expensesTotalCents/100],['Petty-cash balance (KES)',cashBalanceCents/100],
+    ]:[];
+    const rows=reportSheetRows({title:reportTitle,period:range.label,itemType:category!=='finance'&&category!=='calls'?activeType:'',headers,data,groups:breakdown,breakdownTitle,breakdownUnit,totals,note:reportNote});
+    setSheetsResult(await apiRequest(user,'/api/reports/google-sheets',{method:'POST',body:{category,rows}}));
+   }
+   catch(error){setSheetsError(error.message);}
+   finally{setSheetsExporting(false);}
+   return;
+  }
   if(exportType==='pdf'){window.print();return;}
   const {headers,data}=exportData();
   if(exportType==='csv'){
@@ -2084,7 +2102,10 @@ function Reports({records,appliances,invoices,pettyCashEntries,pettyCashFundLoad
  const categoryLoading=category==='ward'?loading:category==='homeAppliances'?appliancesLoading:category==='deliveryNotes'?receiveNotesLoading:category==='calls'?callsLoading:invoicesLoading||pettyCashLoading||fundLoadsLoading;
  const reportHeading=category==='ward'?'Inventory movement':reportTitle;
  return <>
-  <div className="page-intro"><div><p className="eyebrow">REPORTS</p><h1>Reports & summaries</h1><p className="muted">View ward, appliance, finance, delivery note, and call reports.</p></div><div className="report-export-controls"><label className="date-control">Export type<select value={exportType} onChange={event=>setExportType(event.target.value)}><option value="csv">CSV</option><option value="pdf">PDF</option><option value="excel">EXCEL</option></select></label><button className="secondary" onClick={exportReport} disabled={Boolean(invalidRange)||categoryLoading}><Download size={16}/> Export</button></div></div>
+  <div className="page-intro"><div><p className="eyebrow">REPORTS</p><h1>Reports & summaries</h1><p className="muted">View ward, appliance, finance, delivery note, and call reports.</p></div><div className="report-export-controls"><label className="date-control">Export type<select value={exportType} onChange={event=>setExportType(event.target.value)}><option value="csv">CSV</option><option value="pdf">PDF</option><option value="excel">EXCEL</option><option value="googleSheets">Google Sheets</option></select></label><button className="secondary" onClick={exportReport} disabled={Boolean(invalidRange)||categoryLoading||sheetsExporting}><Download size={16}/> {sheetsExporting?'Exporting…':'Export'}</button></div></div>
+  {exportType==='googleSheets'&&<p className="muted">Export replaces the previous {reportTitle} report in Google Sheets.</p>}
+  {sheetsError&&<p className="error" role="alert">Google Sheets export failed: {sheetsError}</p>}
+  {sheetsResult&&<p className="success" role="status">Exported to {sheetsResult.title}. <a href={sheetsResult.url} target="_blank" rel="noopener noreferrer">Open in Google Sheets</a></p>}
   <div className="segmented report-category-tabs" role="group" aria-label="Report category">
    <button type="button" className={category==='ward'?'selected':''} aria-pressed={category==='ward'} onClick={()=>setCategory('ward')}>IN / OUT WARD</button>
    <button type="button" className={category==='homeAppliances'?'selected':''} aria-pressed={category==='homeAppliances'} onClick={()=>setCategory('homeAppliances')}>Home appliances</button>

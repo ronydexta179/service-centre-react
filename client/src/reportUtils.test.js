@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
-import { reportBreakdown, reportCsvRows, reportDateInRange, summarizeGroups, wardMovementShares } from './reportUtils.js';
+import { reportBreakdown, reportCsvRows, reportDateInRange, reportSheetRows, summarizeGroups, wardMovementShares } from './reportUtils.js';
 
 test('all-time date filters are optional and inclusive', () => {
  assert.equal(reportDateInRange('', {start:'',end:''}), true);
@@ -66,4 +66,21 @@ test('CSV exports preserve details and include labeled summary columns', () => {
   ['01/01/2024','Alex','','',''],
   ['','','Sorted',1,'100.0'],
  ]);
+});
+
+test('Google Sheets report rows include filters, totals, breakdown and details', () => {
+ assert.deepEqual(reportSheetRows({
+  title:'Finance', period:'All time', itemType:'', headers:['Date','Amount'],
+  data:[['01/01/2024',42],['02/01/2024',null]],
+  groups:[{label:'Paid',count:1,share:'100.0'}], breakdownTitle:'Invoice status', breakdownUnit:'invoices',
+  totals:[['Balance',42]], note:'Amounts in KES',
+ }), [
+  ['Finance'], ['Period','All time'], [], ['Balance',42], [], ['Invoice status'],
+  ['Group','Count (invoices)','Share (%)'], ['Paid',1,'100.0'],
+  [], ['Finance'], ['Date','Amount'], ['01/01/2024',42], ['02/01/2024',''], [], ['Note','Amounts in KES'],
+ ]);
+ assert.deepEqual(reportSheetRows({
+  title:'Ward report',period:'Week',itemType:'TV',headers:['Ward','Qty'],data:[['IN WARD TOTAL',0]],
+  groups:[],breakdownTitle:'',breakdownUnit:'',totals:[],note:'Note',
+ }), [['Ward report'],['Period','Week'],['Item type','TV'],[],['Ward report'],['Ward','Qty'],['IN WARD TOTAL',0],[],['Note','Note']]);
 });
