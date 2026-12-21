@@ -861,8 +861,7 @@ table{font-size:11px}
  max-width:min(420px,calc(100vw - 50px));
  gap:12px;
  padding:12px 15px;
- border:1px solid #dadddf;
- border-left:4px solid #777d84;
+ border:0;
  border-radius:10px;
  background:#fff;
  color:#303438;
@@ -871,8 +870,14 @@ table{font-size:11px}
  font-weight:600;
  line-height:1.5;
 }
-.toast>svg{flex:none;width:32px;height:32px;padding:7px;border-radius:8px;background:#eceeef;color:#50555b}
+.toast>svg{flex:none;width:32px;height:32px;padding:7px;border-radius:8px}
 .toast>span{min-width:0;overflow-wrap:anywhere}
+.toast-success{background:#f0faf4;color:#195b37}
+.toast-success>svg{background:#d9f1e2;color:#195b37}
+.toast-warning{background:#fff9eb;color:#73500e}
+.toast-warning>svg{background:#faebc8;color:#73500e}
+.toast-error{background:#fff3f2;color:#8c2826}
+.toast-error>svg{background:#fbe0de;color:#8c2826}
 @media(max-width:560px){.toast{max-width:none}}
 .empty{color:#969ba1}
 .empty strong{color:#555b62}
