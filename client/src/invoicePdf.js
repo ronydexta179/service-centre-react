@@ -100,6 +100,42 @@ export async function createInvoicePdf(invoice) {
     }
   };
   if (invoice.department === 'AC') {
+    const headerHeight = 106;
+    const titleHeight = 18;
+    const tableHeaderHeight = 28;
+    const subtotalRowHeight = 42;
+    const subtotalGap = 10;
+    const paymentGap = 10;
+    const paymentHeight = 96;
+    const minimumScale = 0.8;
+    const footerLines = [
+      'We offer one free service and maintenance after 3 months',
+      'Hisense provides 2 years warranty for the product (NB: The warranty becomes null and void if installation is done by other than Hisense technicians)',
+      'Incase of any changes in materials after the quotation is provided, then the client provides extra charges',
+      'The quotation is only valid for 15 days',
+    ];
+    const acItems = invoice.lineItems || [];
+    const groups = [];
+    for (let index = 0; index < acItems.length;) {
+      const start = index;
+      const model = acItems[index].model || '';
+      while (index < acItems.length && (acItems[index].model || '') === model) index++;
+      const rows = acItems.slice(start, index).map((item, offset) => {
+        const descriptionLines = wrapText(item.description, regular, 8, 210);
+        return { item, number: start + offset + 1, descriptionLines, rowHeight: Math.max(30, descriptionLines.length * 11 + 12) };
+      });
+      const modelLines = wrapText(model, regular, 8, 58);
+      groups.push({ rows, modelLines, modelHeight: modelLines.length * 11 + 12 });
+    }
+    const clientLines = wrapText(invoice.clientName, bold, 10, 220);
+    const metaHeight = Math.max(28, 16 + clientLines.length * 12);
+    const groupsHeight = groups.reduce((sum, group) => sum + Math.max(group.modelHeight, group.rows.reduce((height, row) => height + row.rowHeight, 0)), 0);
+    const conditionsHeight = 16 + footerLines.reduce((sum, value) => sum + Math.max(13, wrapText(value, regular, 8, contentWidth - 28).length * 11), 0);
+    const requiredHeight = margin + headerHeight + metaHeight + titleHeight + tableHeaderHeight
+      + groupsHeight + subtotalRowHeight + subtotalGap + conditionsHeight + paymentGap + paymentHeight + margin;
+    const a4Height = pageSize[1];
+    const fitOnOnePage = requiredHeight <= a4Height / minimumScale;
+    if (fitOnOnePage) pageSize[1] = Math.max(a4Height, requiredHeight);
     addPage();
     let logo = null;
     try {
@@ -109,7 +145,6 @@ export async function createInvoicePdf(invoice) {
       console.warn('Could not load the AC invoice logo:', error);
     }
 
-    const headerHeight = 106;
     rectangle(margin, top, contentWidth, headerHeight, colors.white);
     if (logo) {
       const logoWidth = 250;
@@ -126,15 +161,12 @@ export async function createInvoicePdf(invoice) {
     wrapped(invoice.clientName, margin + 48, top + headerHeight + 11, 220, bold, 10, 12);
     rightText(`DATE: ${acDateText(invoice.invoiceDate)}`, pageSize[0] - margin, top + headerHeight + 12, bold, 9);
     top += headerHeight;
-    top += 28;
+    top += metaHeight;
     text('PERFORM INVOICE', margin, top - 2, bold, 16, colors.teal);
-    top += 18;
+    top += titleHeight;
 
-    const tableHeaderHeight = 28;
     const acColumns = [margin, margin + 40, margin + 116, margin + 340, margin + 384, margin + 448, pageSize[0] - margin];
     const acDescriptionX = margin + 123;
-    const acDescriptionWidth = 210;
-    const acItemWidth = 58;
     const drawAcTableHeader = () => {
       const headerTop = top;
       rectangle(margin, top, contentWidth, tableHeaderHeight, colors.paleTeal);
@@ -165,79 +197,75 @@ export async function createInvoicePdf(invoice) {
     };
     drawAcTableHeader();
 
-    const acItems = invoice.lineItems || [];
-    let acIndex = 0;
-    while (acIndex < acItems.length) {
-      let groupEnd = acIndex + 1;
-      const model = acItems[acIndex].model || '';
-      while (groupEnd < acItems.length && (acItems[groupEnd].model || '') === model) groupEnd++;
-      const group = acItems.slice(acIndex, groupEnd);
-      const rowData = group.map(item => {
-        const descriptionLines = wrapText(item.description, regular, 8, acDescriptionWidth);
-        return { item, descriptionLines, rowHeight: Math.max(30, descriptionLines.length * 11 + 12) };
-      });
-      const modelLines = wrapText(model, regular, 8, acItemWidth);
-      const modelHeight = modelLines.length * 11 + 12;
-      const groupHeight = Math.max(
-        modelHeight,
-        rowData.reduce((sum, row) => sum + row.rowHeight, 0),
-      );
-      if (top + groupHeight > pageSize[1] - margin - 220) {
-        addPage(true);
-        top += 10;
-        drawAcTableHeader();
-      }
+    for (const group of groups) {
+      let rowIndex = 0;
+      while (rowIndex < group.rows.length) {
+        const groupTop = top;
+        const available = pageSize[1] - margin - top;
+        let end = rowIndex;
+        let rowsHeight = 0;
+        while (end < group.rows.length && Math.max(group.modelHeight, rowsHeight + group.rows[end].rowHeight) <= available) {
+          rowsHeight += group.rows[end].rowHeight;
+          end++;
+        }
+        if (end === rowIndex) {
+          if (fitOnOnePage) throw new Error('AC invoice could not fit within the calculated page.');
+          addPage(true);
+          top += 10;
+          drawAcTableHeader();
+          if (Math.max(group.modelHeight, group.rows[rowIndex].rowHeight) > pageSize[1] - margin - top) {
+            throw new Error('An AC invoice item is too large to print on a page.');
+          }
+          continue;
+        }
+        const groupHeight = Math.max(group.modelHeight, rowsHeight);
+        const modelTop = top + Math.max(8, (groupHeight - group.modelLines.length * 11) / 2);
+        group.modelLines.forEach((modelLine, lineIndex) => text(modelLine, margin + 48, modelTop + lineIndex * 11, regular, 8));
 
-      const modelBlockHeight = groupHeight;
-      const modelTop = top + Math.max(8, (modelBlockHeight - modelLines.length * 11) / 2);
-      modelLines.forEach((modelLine, lineIndex) => text(modelLine, margin + 48, modelTop + lineIndex * 11, regular, 8));
-
-      const groupTop = top;
-      rowData.forEach(({ item, descriptionLines, rowHeight }, rowIndex) => {
-        const rowTop = top;
-        descriptionLines.forEach((description, lineIndex) => text(description, acDescriptionX, rowTop + 8 + lineIndex * 11, regular, 8));
-        text(String(acIndex + rowIndex + 1), margin + 10, rowTop + 8, regular, 8);
-        acLeftText(String(item.quantity), margin + 348, rowTop + 8, 36);
-        acLeftText(moneyText(item.unitPrice).replace('KES ', ''), margin + 392, rowTop + 8, 48);
-        const amount = Math.round(Number(item.quantity) * Number(item.unitPrice) * 100) / 100;
-        acRightText(moneyText(amount).replace('KES ', ''), pageSize[0] - margin - 8, rowTop + 8, 83);
-        acColumns.slice(2, -1).forEach(x => verticalLine(x, rowTop, rowTop + rowHeight, colors.ink, 0.8));
-        verticalLine(margin, rowTop, rowTop + rowHeight, colors.ink, 0.8);
-        verticalLine(pageSize[0] - margin, rowTop, rowTop + rowHeight, colors.ink, 0.8);
-        verticalLine(margin + 40, rowTop, rowTop + rowHeight, colors.ink, 0.8);
-        line(margin, margin + 40, rowTop + rowHeight, colors.ink, 0.8);
-        line(margin + 116, pageSize[0] - margin, rowTop + rowHeight, colors.grid, 0.6);
-        top += rowHeight;
-      });
+        group.rows.slice(rowIndex, end).forEach(({ item, number, descriptionLines, rowHeight }, index, rows) => {
+          if (index === rows.length - 1) rowHeight += groupHeight - rowsHeight;
+          const rowTop = top;
+          descriptionLines.forEach((description, lineIndex) => text(description, acDescriptionX, rowTop + 8 + lineIndex * 11, regular, 8));
+          text(String(number), margin + 10, rowTop + 8, regular, 8);
+          acLeftText(String(item.quantity), margin + 348, rowTop + 8, 36);
+          acLeftText(moneyText(item.unitPrice).replace('KES ', ''), margin + 392, rowTop + 8, 48);
+          const amount = Math.round(Number(item.quantity) * Number(item.unitPrice) * 100) / 100;
+          acRightText(moneyText(amount).replace('KES ', ''), pageSize[0] - margin - 8, rowTop + 8, 83);
+          acColumns.slice(2, -1).forEach(x => verticalLine(x, rowTop, rowTop + rowHeight, colors.ink, 0.8));
+          verticalLine(margin, rowTop, rowTop + rowHeight, colors.ink, 0.8);
+          verticalLine(pageSize[0] - margin, rowTop, rowTop + rowHeight, colors.ink, 0.8);
+          verticalLine(margin + 40, rowTop, rowTop + rowHeight, colors.ink, 0.8);
+          line(margin, margin + 40, rowTop + rowHeight, colors.ink, 0.8);
+          line(margin + 116, pageSize[0] - margin, rowTop + rowHeight, colors.grid, 0.6);
+          top += rowHeight;
+        });
         verticalLine(margin + 40, groupTop, top, colors.grid, 0.6);
         verticalLine(margin + 116, groupTop, top, colors.ink, 0.8);
         line(margin + 40, margin + 116, groupTop, colors.ink, 0.8);
         line(margin + 40, margin + 116, top, colors.ink, 0.8);
-      acIndex = groupEnd;
+        rowIndex = end;
+      }
     }
     line(margin, pageSize[0] - margin, top, colors.ink, 0.8);
 
-    const subtotalRowHeight = 42;
+    if (!fitOnOnePage && top + subtotalRowHeight > pageSize[1] - margin) {
+      addPage(true);
+      top += 10;
+    }
     const subtotalRight = pageSize[0] - margin;
     const subtotalDivider = subtotalRight - 130;
     const subtotalLeft = subtotalRight - 205;
     rectangle(subtotalLeft, top, 205, subtotalRowHeight, colors.paleTeal);
     rightText('SUB TOTAL', subtotalDivider - 8, top + 13, bold, 9);
     rightText(moneyText(invoice.subtotal).replace('KES ', ''), pageSize[0] - margin - 8, top + 13, bold, 9);
-    top += subtotalRowHeight + 10;
+    top += subtotalRowHeight + subtotalGap;
 
-    if (top + 170 > pageSize[1] - margin) {
+    if (!fitOnOnePage && top + conditionsHeight > pageSize[1] - margin) {
       addPage(true);
       top += 10;
     }
     text('Conditions', margin, top, bold, 9);
     top += 16;
-    const footerLines = [
-      'We offer one free service and maintenance after 3 months',
-      'Hisense provides 2 years warranty for the product (NB: The warranty becomes null and void if installation is done by other than Hisense technicians)',
-      'Incase of any changes in materials after the quotation is provided, then the client provides extra charges',
-      'The quotation is only valid for 15 days',
-    ];
     footerLines.forEach((footerLine) => {
       text('[ ]', margin, top, bold, 8);
       const lines = wrapText(footerLine, regular, 8, contentWidth - 28);
@@ -245,13 +273,12 @@ export async function createInvoicePdf(invoice) {
       top += Math.max(13, lines.length * 11);
     });
 
-    top += 10;
-    if (top + 106 > pageSize[1] - margin) {
+    top += paymentGap;
+    if (!fitOnOnePage && top + paymentHeight > pageSize[1] - margin) {
       addPage(true);
       top += 10;
     }
     const paymentTop = top;
-    const paymentHeight = 106;
     line(margin, pageSize[0] - margin, paymentTop + 16, colors.teal, 1.2);
     text('PAYMENT DETAILS', margin, paymentTop + 2, bold, 9, colors.teal);
     const cardTop = paymentTop + 28;
@@ -277,6 +304,14 @@ export async function createInvoicePdf(invoice) {
       const label = `Page ${index + 1} of ${pages.length}`;
       currentPage.drawText(label, { x: pageSize[0] - margin - regular.widthOfTextAtSize(label, 7), y: 22, font: regular, size: 7, color: colors.muted });
     });
+    if (fitOnOnePage && pageSize[1] > a4Height) {
+      const output = await PDFDocument.create();
+      const [invoicePage] = await output.embedPdf(await document.save());
+      const outputPage = output.addPage([pageSize[0], a4Height]);
+      const scale = a4Height / pageSize[1];
+      outputPage.drawPage(invoicePage, { x: (pageSize[0] - pageSize[0] * scale) / 2, y: 0, xScale: scale, yScale: scale });
+      return output.save();
+    }
     return document.save();
   }
 

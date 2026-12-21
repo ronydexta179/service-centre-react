@@ -876,7 +876,7 @@ function ACInvoiceDocument({invoice}) {
    </header>
    <div className="ac-invoice-meta"><strong>CLIENT: <span>{invoice.clientName}</span></strong><strong>DATE: <span>{fmtAcDate(invoice.invoiceDate)}</span></strong></div>
    <div className="ac-invoice-title">PERFORM INVOICE</div>
-   <div className="table-scroll ac-invoice-table">
+   <div className="table-scroll ac-invoice-table ac-invoice-screen-table">
     <table>
      <thead><tr><th>SN</th><th>ITEM</th><th>DESCRIPTION</th><th>QTY</th><th>RATE</th><th>AMOUNT</th></tr></thead>
      <tbody>
@@ -898,6 +898,14 @@ function ACInvoiceDocument({invoice}) {
        </tr>;
       })}
      </tbody>
+    </table>
+   </div>
+   <div className="ac-invoice-table ac-invoice-print-table">
+    <table>
+     <thead><tr><th>SN</th><th>ITEM</th><th>DESCRIPTION</th><th>QTY</th><th>RATE</th><th>AMOUNT</th></tr></thead>
+     <tbody>{invoice.lineItems.map((item,index)=><tr key={`${item.description}-${index}`}>
+      <td>{index+1}</td><td className="ac-item-cell">{item.model||''}</td><td className="ac-description-cell">{item.description}</td><td>{item.quantity}</td><td>{fmtKes(item.unitPrice).replace('KES ','')}</td><td>{fmtKes(Math.round(item.quantity*item.unitPrice*100)/100).replace('KES ','')}</td>
+     </tr>)}</tbody>
     </table>
    </div>
    <div className="ac-invoice-subtotal"><strong>SUB TOTAL</strong><strong>{fmtKes(invoice.subtotal).replace('KES ','')}</strong></div>
