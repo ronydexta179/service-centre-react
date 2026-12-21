@@ -289,24 +289,68 @@ function App(){
   const loadCalls=loadResource('/api/calls',setCalls,setCallsLoading,'calls');
   const loadAcSurveys=loadResource('/api/ac-surveys',setAcSurveys,setAcSurveysLoading,'AC surveys');
   const loadInvoices=loadResource('/api/invoices',setInvoices,setInvoicesLoading,'invoices');
-  loadRecords();
-  loadItemTypes();
-  loadStoreCategories();  loadPettyCash();
-  loadPettyCashFundLoads();
-  loadAppliances();
-  loadStoreRepairs();
-  loadReceiveNotes();
-  loadDeliveryLocations();
-  loadCalls();
-  loadAcSurveys();
-  loadInvoices();
+  const reloadResources=()=>{
+   loadRecords();
+   loadItemTypes();
+   loadStoreCategories();
+   loadPettyCash();
+   loadPettyCashFundLoads();
+   loadAppliances();
+   loadStoreRepairs();
+   loadReceiveNotes();
+   loadDeliveryLocations();
+   loadCalls();
+   loadAcSurveys();
+   loadInvoices();
+  };
+  let initialResourcesLoaded=false;
+  let realtimeConnected=false;
+  const initialLoads=[
+   loadRecords(),
+   loadItemTypes(),
+   loadStoreCategories(),
+   loadPettyCash(),
+   loadPettyCashFundLoads(),
+   loadAppliances(),
+   loadStoreRepairs(),
+   loadReceiveNotes(),
+   loadDeliveryLocations(),
+   loadCalls(),
+   loadAcSurveys(),
+   loadInvoices(),
+  ];
+  Promise.all(initialLoads).then(()=>{
+   if(!active)return;
+   initialResourcesLoaded=true;
+   if(realtimeConnected)reloadResources();
+  });
   connectRealtime(user).then(connection=>{
    if(!active){connection.disconnect();return;}
    socket=connection;
+   let refreshingRealtimeSession=false;
+   socket.on('connect',()=>{
+    realtimeConnected=true;
+    if(initialResourcesLoaded)reloadResources();
+   });
+   socket.on('disconnect',()=>{realtimeConnected=false;});
+   socket.on('connect_error',error=>{
+    console.error('Realtime connection failed:',error);
+    if(error.message!=='Unauthorized'||refreshingRealtimeSession)return;
+    refreshingRealtimeSession=true;
+    createSession(user,true).then(token=>{
+     if(!active)return;
+     socket.auth={token};
+     socket.disconnect();
+     socket.connect();
+    }).catch(refreshError=>{
+     console.error('Could not refresh the realtime session:',refreshError);
+    }).finally(()=>{
+     refreshingRealtimeSession=false;
+    });
+   });
    socket.on('records:changed',loadRecords);
    socket.on('item-types:changed',loadItemTypes);
    socket.on('store-repair-categories:changed',loadStoreCategories);
-   socket.on('store-repairs:changed',loadStoreCategories);
    socket.on('petty-cash:changed',()=>{loadPettyCash();loadPettyCashFundLoads();});
    socket.on('appliances:changed',loadAppliances);
    socket.on('store-repairs:changed',loadStoreRepairs);
@@ -315,6 +359,7 @@ function App(){
    socket.on('calls:changed',loadCalls);
    socket.on('ac-surveys:changed',loadAcSurveys);
    socket.on('invoices:changed',loadInvoices);
+   socket.connect();
   }).catch(e=>{console.error('Realtime connection failed:',e);});
   return()=>{active=false;window.clearInterval(sessionRefreshTimer);socket?.disconnect();};
  },[user]);

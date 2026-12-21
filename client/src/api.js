@@ -91,5 +91,5 @@ export async function apiRequest(user, path, { method = 'GET', body, headers = {
 
 export async function connectRealtime(user) {
   const token = sessionToken || await createSession(user);
-  return io(apiUrl, { auth: { token }, withCredentials: true });
+  return io(apiUrl, { auth: { token }, withCredentials: true, autoConnect: false });
 }
