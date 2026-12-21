@@ -13,6 +13,7 @@ import cookieParser from 'cookie-parser';
 import jwt from 'jsonwebtoken';
 import { createGoogleSheetsBackup } from './googleSheetsBackup.js';
 import { StoreRepair, StoreRepairCategory } from './storeRepair.js';
+import { createNumberedRecord, updateNumberedRecord } from './serviceRecordNumbers.js';
 
 dotenv.config({ path: new URL('.env', import.meta.url) });
 
@@ -91,12 +92,12 @@ const recordSchema = new mongoose.Schema({
   updatedBy: { type: String, default: '', trim: true },
 }, { timestamps: true, versionKey: false });
 
-recordSchema.index(
-  { jobCard: 1 },
-  { unique: true, partialFilterExpression: { jobCard: { $type: 'string', $gt: '' } }, name: 'unique_job_card_number' },
-);
-
 const ServiceRecord = mongoose.model('ServiceRecord', recordSchema);
+const recordNumberLockSchema = new mongoose.Schema({
+  _id: String,
+  revision: { type: Number, default: 0 },
+}, { versionKey: false });
+const RecordNumberLock = mongoose.model('RecordNumberLock', recordNumberLockSchema);
 
 const itemTypeSchema = new mongoose.Schema({
   name: { type: String, required: true, trim: true, maxlength: 80 },
@@ -380,10 +381,13 @@ function serialize(record) {
   return {
     id: record.id,
     recordType: record.recordType,
+    gatePassNumber: record.gatePassNumber,
     jobCard: record.jobCard,
     itemType: record.itemType || 'Uncategorized',
     date: record.date,
+    dateReceivedNA: record.dateReceivedNA,
     model: record.model,
+    replacementModel: record.replacementModel,
     serial: record.serial,
     collectionDate: record.collectionDate,
     destination: record.destination,
@@ -402,12 +406,11 @@ function serialize(record) {
   };
 }
 
-async function jobCardNumberExists(value, excludeId) {
-  const jobCard = typeof value === 'string' ? value.trim() : '';
-  if (!jobCard) return false;
-  const filter = { jobCard };
-  if (excludeId) filter._id = { $ne: excludeId };
-  return Boolean(await ServiceRecord.exists(filter));
+function allowDuplicateNumber(body) {
+  if (body.allowDuplicateNumber !== undefined && typeof body.allowDuplicateNumber !== 'boolean') {
+    throw Object.assign(new Error('Allow duplicate number must be true or false.'), { statusCode: 400 });
+  }
+  return body.allowDuplicateNumber === true;
 }
 
 function requestFields(body, fields) {
@@ -532,14 +535,8 @@ app.delete('/api/item-types/:name', route(async (req, res) => {
 app.post('/api/records', route(async (req, res) => {
   const actor = usernameFor(req.user);
   const fields = requestFields(req.body, ['recordType', 'gatePassNumber', 'jobCard', 'itemType', 'date', 'dateReceivedNA', 'model', 'replacementModel', 'serial', 'collectionDate', 'destination', 'clientName', 'customerName', 'issue', 'status', 'readyCategory', 'contact', 'technician', 'remarks']);
-  if (fields.recordType !== 'gatePass' && await jobCardNumberExists(fields.jobCard)) {
-    return res.status(409).json({ error: 'Job card number already exists. Enter a unique job card number.' });
-  }
-  const record = await ServiceRecord.create({
-    ...fields,
-    createdBy: actor,
-    updatedBy: actor,
-  });
+  const allowDuplicate = allowDuplicateNumber(req.body);
+  const record = await createNumberedRecord(mongoose, ServiceRecord, RecordNumberLock, fields, actor, allowDuplicate);
   const collectedJobCards = record.recordType === 'gatePass' ? await markMatchingJobCardsCollected(record, req.user) : [];
   await queueGoogleSheetsBackup(record.recordType === 'gatePass' ? 'gatePass' : 'jobCard', record);
   io.emit('records:changed');
@@ -548,21 +545,13 @@ app.post('/api/records', route(async (req, res) => {
 
 app.put('/api/records/:id', route(async (req, res) => {
   if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ error: 'Invalid record ID.' });
-  const record = await ServiceRecord.findById(req.params.id);
-  if (!record) return res.status(404).json({ error: 'Record not found.' });
   const changes = requestFields(req.body, ['recordType', 'gatePassNumber', 'jobCard', 'itemType', 'date', 'dateReceivedNA', 'model', 'replacementModel', 'serial', 'collectionDate', 'destination', 'clientName', 'customerName', 'issue', 'status', 'readyCategory', 'contact', 'technician', 'remarks']);
-  const recordType = changes.recordType ?? record.recordType;
-  const jobCard = changes.jobCard ?? record.jobCard;
-  if (recordType !== 'gatePass' && await jobCardNumberExists(jobCard, record._id)) {
-    return res.status(409).json({ error: 'Job card number already exists. Enter a unique job card number.' });
-  }
-  record.set(changes);
-  record.updatedBy = usernameFor(req.user);
-  await record.save();
-  const collectedJobCards = record.recordType === 'gatePass' ? await markMatchingJobCardsCollected(record, req.user) : [];
-  await queueGoogleSheetsBackup(record.recordType === 'gatePass' ? 'gatePass' : 'jobCard', record);
+  const allowDuplicate = allowDuplicateNumber(req.body);
+  const saved = await updateNumberedRecord(mongoose, ServiceRecord, RecordNumberLock, req.params.id, changes, usernameFor(req.user), allowDuplicate);
+  const collectedJobCards = saved.recordType === 'gatePass' ? await markMatchingJobCardsCollected(saved, req.user) : [];
+  await queueGoogleSheetsBackup(saved.recordType === 'gatePass' ? 'gatePass' : 'jobCard', saved);
   io.emit('records:changed');
-  res.json({ ...serialize(record), collectedJobCards });
+  res.json({ ...serialize(saved), collectedJobCards });
 }));
 
 app.delete('/api/records/:id', route(async (req, res) => {
@@ -854,11 +843,8 @@ if (existsSync(clientDist)) {
 
 app.use((error, _req, res, _next) => {
   console.error(error);
-  const duplicateJobCardNumber = error.code === 11000 && error.keyPattern?.jobCard;
-  const status = duplicateJobCardNumber ? 409 : error instanceof mongoose.Error.ValidationError ? 400 : error.statusCode || 500;
-  const message = duplicateJobCardNumber
-    ? 'Job card number already exists. Enter a unique job card number.'
-    : status >= 400 && status < 500 ? error.message : 'Internal server error.';
+  const status = error instanceof mongoose.Error.ValidationError ? 400 : error.statusCode || 500;
+  const message = status >= 400 && status < 500 ? error.message : 'Internal server error.';
   res.status(status).json({ error: message });
 });
 
@@ -869,13 +855,20 @@ async function start() {
   await mongoose.connect(process.env.MONGODB_URI, {
     serverSelectionTimeoutMS: Number(process.env.MONGODB_SERVER_SELECTION_TIMEOUT_MS || 10000),
   });
-  try {
-    await ServiceRecord.createIndexes();
-  } catch (error) {
-    if (error.code === 11000) {
-      throw new Error('Could not enforce unique job card numbers because duplicate numbers already exist in MongoDB. Resolve the duplicates and restart the API.');
+  const topology = await mongoose.connection.db.admin().command({ hello: 1 });
+  if ((!topology.setName && topology.msg !== 'isdbgrid') || !topology.logicalSessionTimeoutMinutes) {
+    throw new Error('Service record saves require a MongoDB replica set or Atlas cluster with transaction support.');
+  }
+  const existingCollection = await mongoose.connection.db.listCollections({ name: ServiceRecord.collection.name }, { nameOnly: true }).hasNext();
+  if (existingCollection) {
+    const indexes = await ServiceRecord.collection.indexes();
+    if (indexes.some(index => index.name === 'unique_job_card_number')) {
+      try {
+        await ServiceRecord.collection.dropIndex('unique_job_card_number');
+      } catch (error) {
+        if (error.code !== 27) throw error;
+      }
     }
-    throw error;
   }
   console.log(`MongoDB connected: ${mongoose.connection.name}`);
   await googleSheetsBackup.backfill([

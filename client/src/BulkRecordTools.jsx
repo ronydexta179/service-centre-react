@@ -159,6 +159,7 @@ export function BulkRecordTools({ config, records, onSave }) {
  const [sharedFieldKey, setSharedFieldKey] = useState(config.fields[0]?.key || '');
  const [sharedValue, setSharedValue] = useState('');
  const [report, setReport] = useState(null);
+ const [allowDuplicateNumber, setAllowDuplicateNumber] = useState(false);
  const busyRef = useRef(false);
  busyRef.current = busy;
  const selectedField = config.fields.find(field => field.key === sharedFieldKey);
@@ -181,6 +182,7 @@ export function BulkRecordTools({ config, records, onSave }) {
 
  const openDialog = nextMode => {
   setMode(nextMode);
+  setAllowDuplicateNumber(false);
   setReport(null);
   setSelected(new Set());
   setSharedFieldKey(config.fields[0]?.key || '');
@@ -221,7 +223,7 @@ export function BulkRecordTools({ config, records, onSave }) {
    try {
     validateRecord(data, config, index + 1);
     const key = duplicateKey(data, config);
-    if (key && knownKeys.has(key)) throw new Error(`Row ${index + 1}: Duplicate ${config.duplicateKey || 'record'}; no record was created.`);
+    if (key && knownKeys.has(key) && !(config.duplicateKey && allowDuplicateNumber)) throw new Error(`Row ${index + 1}: Duplicate ${config.duplicateKey || 'record'}; no record was created.`);
     if (key) knownKeys.add(key);
     validRows.push({ ...row, data });
    } catch (error) {
@@ -233,7 +235,7 @@ export function BulkRecordTools({ config, records, onSave }) {
   let created = 0;
   for (const row of validRows) {
    try {
-    await onSave({ ...config.defaults, ...row.data }, null);
+    await onSave({ ...config.defaults, ...row.data, ...(config.duplicateKey ? { allowDuplicateNumber } : {}) }, null);
     created += 1;
    } catch (error) {
     failedIds.add(row.id);
@@ -243,6 +245,7 @@ export function BulkRecordTools({ config, records, onSave }) {
   const remainingRows = createRows.filter(row => failedIds.has(row.id));
   setCreateRows(remainingRows.length ? remainingRows : [newCreateRow()]);
   setReport({ created, skipped });
+  setAllowDuplicateNumber(false);
   setBusy(false);
  };
 
@@ -278,7 +281,7 @@ export function BulkRecordTools({ config, records, onSave }) {
      if (row.errors.length) throw new Error(`Row ${row.rowNumber}: ${row.errors.join('; ')}`);
      validateRecord(row.data, config, row.rowNumber);
      const key = duplicateKey(row.data, config);
-     if (key && knownKeys.has(key)) throw new Error(`Row ${row.rowNumber}: Duplicate ${config.duplicateKey || 'record'}; no record was created.`);
+     if (key && knownKeys.has(key) && !(config.duplicateKey && allowDuplicateNumber)) throw new Error(`Row ${row.rowNumber}: Duplicate ${config.duplicateKey || 'record'}; no record was created.`);
      if (key) knownKeys.add(key);
      validRows.push(row);
     } catch (error) {
@@ -288,7 +291,7 @@ export function BulkRecordTools({ config, records, onSave }) {
    let created = 0;
    for (const row of validRows) {
     try {
-     await onSave({ ...config.defaults, ...row.data }, null);
+     await onSave({ ...config.defaults, ...row.data, ...(config.duplicateKey ? { allowDuplicateNumber } : {}) }, null);
      created += 1;
     } catch (error) {
      skipped.push({ row: row.rowNumber, message: error.message });
@@ -298,6 +301,7 @@ export function BulkRecordTools({ config, records, onSave }) {
   } catch (error) {
    setReport({ created: 0, skipped: [{ row: 'File', message: error.message }] });
   } finally {
+   setAllowDuplicateNumber(false);
    setBusy(false);
   }
  };
@@ -349,13 +353,14 @@ export function BulkRecordTools({ config, records, onSave }) {
     if (config === BULK_RECORD_CONFIGS.jobCard && !data.dateReceivedNA && !data.date) throw new Error('Date received is required unless Date N/A is true.');
     if (config === BULK_RECORD_CONFIGS.jobCard && data.status === 'Replaced with new' && !data.replacementModel) throw new Error('Replacement model is required for Replaced with new.');
     if (config === BULK_RECORD_CONFIGS.storeRepair && data.packaging === 'Different box' && !String(data.boxType || '').trim()) throw new Error('Box type is required for Different box.');
-    await onSave(data, record.id);
+    await onSave({ ...data, ...(config.duplicateKey ? { allowDuplicateNumber } : {}) }, record.id);
     saved += 1;
    } catch (error) {
     skipped.push({ row: record[config.duplicateKey] || record.id, message: error.message });
    }
   }
   setReport({ message: `${saved} record${saved === 1 ? '' : 's'} updated.`, skipped });
+  setAllowDuplicateNumber(false);
   setBusy(false);
  };
 
@@ -380,11 +385,12 @@ export function BulkRecordTools({ config, records, onSave }) {
    <section className="overlay-card bulk-record-dialog" role="dialog" aria-modal="true" aria-label={`Bulk tools for ${config.label}`}>
     <div className="overlay-header"><h2>Bulk tools · {config.label}</h2><button type="button" className="icon-btn" aria-label="Close dialog" disabled={busy} onClick={closeDialog}><X size={19}/></button></div>
     <div className="segmented bulk-record-tabs" role="tablist" aria-label="Bulk operation">
-     <button type="button" role="tab" aria-selected={mode === 'import'} className={mode === 'import' ? 'selected' : ''} onClick={() => { setMode('import'); setReport(null); }}><Upload size={15}/> Import / create</button>
-     <button type="button" role="tab" aria-selected={mode === 'edit'} className={mode === 'edit' ? 'selected' : ''} onClick={() => openDialog('edit')}><Pencil size={15}/> Edit records</button>
+     <button type="button" role="tab" aria-selected={mode === 'import'} disabled={busy} className={mode === 'import' ? 'selected' : ''} onClick={() => { setMode('import'); setReport(null); setAllowDuplicateNumber(false); }}><Upload size={15}/> Import / create</button>
+     <button type="button" role="tab" aria-selected={mode === 'edit'} disabled={busy} className={mode === 'edit' ? 'selected' : ''} onClick={() => openDialog('edit')}><Pencil size={15}/> Edit records</button>
     </div>
+    {config.duplicateKey&&<div className="record-continue-option"><button type="button" role="switch" aria-checked={allowDuplicateNumber} aria-label="Allow duplicate record numbers for this bulk operation" disabled={busy} className={`record-continue-toggle ${allowDuplicateNumber?'enabled':''}`} onClick={()=>setAllowDuplicateNumber(value=>!value)}><span/></button><span>Allow existing numbers for this bulk operation</span></div>}
     {mode === 'import' ? <div className="bulk-import-content">
-     <p className="muted">Import CSV or Excel (.xlsx). Use the template headers and DD-MM-YYYY dates. Valid rows are saved; invalid rows and duplicates are skipped.</p>
+     <p className="muted">Import CSV or Excel (.xlsx). Use the template headers and DD-MM-YYYY dates. Valid rows are saved; invalid rows and {config.duplicateKey&&allowDuplicateNumber?'disallowed duplicates':'duplicates'} are skipped.</p>
      <div className="bulk-template-actions"><button type="button" className="secondary" onClick={() => downloadCsvTemplate(config)}><Download size={15}/> CSV template</button><button type="button" className="secondary" onClick={downloadExcel}><Download size={15}/> Excel template</button></div>
      <label className="bulk-upload-button primary"><Upload size={16}/>{busy ? 'Importing…' : 'Choose CSV or Excel file'}<input type="file" accept=".csv,.xlsx" disabled={busy} onChange={importFile}/></label>
      <div className="bulk-create-entry">

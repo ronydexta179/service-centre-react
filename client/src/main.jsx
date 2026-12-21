@@ -9,6 +9,7 @@ import { formatDate } from './dateUtils';
 import { reportBreakdown, reportCsvRows, reportDateInRange, wardMovementShares } from './reportUtils';
 import { decodeSerial, isTvItem, readModelFromFrame, scanLabel } from './labelOcr';
 import { showSelectedTabBadge } from './tabBadge';
+import { compareRecordNumbers } from './recordNumbers';
 import './styles.css';
 
 const reloadOnceForNewVersion = () => {
@@ -951,6 +952,7 @@ function RecordForm({initial,itemTypes,onCreateItemType,onDeleteItemType,onSave,
  const [form,setForm]=useState(()=>({...emptyForm('jobCard'),...(initial||{}),recordType:initial?.recordType==='gatePass'?'gatePass':'jobCard'}));
  const [busy,setBusy]=useState(false);
  const [keepAdding,setKeepAdding]=useState(false);
+ const [allowDuplicateNumber,setAllowDuplicateNumber]=useState(false);
  const [formResetKey,setFormResetKey]=useState(0);
  const change=(key,value)=>setForm(current=>({...current,[key]:value}));
  const isGatePass=form.recordType==='gatePass';
@@ -961,9 +963,10 @@ function RecordForm({initial,itemTypes,onCreateItemType,onDeleteItemType,onSave,
    const data=isGatePass
     ?{recordType:'gatePass',gatePassNumber:form.gatePassNumber.trim(),model:form.model.trim(),itemType:form.itemType.trim(),serial:form.serial.trim(),collectionDate:form.collectionDate,destination:form.destination.trim(),clientName:form.clientName.trim()}
     :{recordType:'jobCard',jobCard:form.jobCard.trim(),date:form.dateReceivedNA?'':form.date,dateReceivedNA:form.dateReceivedNA,model:form.model.trim(),replacementModel:form.status==='Replaced with new'?form.replacementModel.trim():'',itemType:form.itemType.trim(),serial:form.serial.trim(),issue:form.issue.trim(),status:form.status,readyCategory:form.status==='Ready'?form.readyCategory:'',contact:form.contact.trim(),technician:form.technician.trim(),customerName:form.customerName.trim()};
-   const saved=await onSave(data,initial?.id,keepAdding);
+   const saved=await onSave({...data,allowDuplicateNumber},initial?.id,keepAdding);
    if(saved&&keepAdding&&!initial){
     setForm(emptyForm(data.recordType));
+    setAllowDuplicateNumber(false);
     setFormResetKey(current=>current+1);
     window.scrollTo({top:0,behavior:'smooth'});
    }
@@ -1010,7 +1013,7 @@ function RecordForm({initial,itemTypes,onCreateItemType,onDeleteItemType,onSave,
     <Field label="Customer name"><input maxLength="120" value={form.customerName} onChange={event=>change('customerName',event.target.value)} placeholder="Customer name"/></Field>
    </div>
   </>}
-  <div className="form-actions"><div className="record-form-options">{!initial&&!overlay&&<div className="record-continue-option"><button type="button" role="switch" aria-checked={keepAdding} aria-label="Add another record after saving" className={`record-continue-toggle ${keepAdding?'enabled':''}`} onClick={()=>setKeepAdding(value=>!value)}><span/></button><span>Add another record after saving</span></div>}<span className="muted tiny">Records save directly to MongoDB.</span></div><div className="data-form-actions">{overlay&&<button className="secondary" type="button" onClick={onCancel}>Cancel</button>}<button className="primary" disabled={busy}>{busy?'Saving…':initial?'Save changes':isGatePass?'Save gate pass':'Save job card'}</button></div></div>
+  <div className="form-actions"><div className="record-form-options"><div className="record-continue-option"><button type="button" role="switch" aria-checked={allowDuplicateNumber} aria-label="Allow duplicate record number" className={`record-continue-toggle ${allowDuplicateNumber?'enabled':''}`} onClick={()=>setAllowDuplicateNumber(value=>!value)}><span/></button><span>Allow an existing {isGatePass?'gate pass':'job card'} number for this save</span></div>{!initial&&!overlay&&<div className="record-continue-option"><button type="button" role="switch" aria-checked={keepAdding} aria-label="Add another record after saving" className={`record-continue-toggle ${keepAdding?'enabled':''}`} onClick={()=>setKeepAdding(value=>!value)}><span/></button><span>Add another record after saving</span></div>}<span className="muted tiny">Records save directly to MongoDB.</span></div><div className="data-form-actions">{overlay&&<button className="secondary" type="button" onClick={onCancel}>Cancel</button>}<button className="primary" disabled={busy}>{busy?'Saving…':initial?'Save changes':isGatePass?'Save gate pass':'Save job card'}</button></div></div>
  </form>;
  if(overlay)return <Overlay title={`Edit ${isGatePass?'gate pass':'job card'}`} onClose={onCancel}>{formElement}</Overlay>;
  return <div className="form-page"><div className="page-intro"><div><p className="eyebrow">RECORD INTAKE</p><h1>{initial?`Update ${isGatePass?'gate pass':'job card'}`:'Register a new record'}</h1><p className="muted">Choose a record category and complete its required details.</p></div><button className="secondary" onClick={onCancel}>Cancel</button></div>{formElement}</div>;
@@ -1874,7 +1877,7 @@ function CallsPage({calls,loading,view,onSave,onDelete,readOnly=false}){
 
 function RecordsPage({page,records,allCount,search,setSearch,recordType,setRecordType,loading,onEdit,onDelete,onNew,onBulkSave,readOnly=false,rowActionOverlay=false,deletingRecordIds=new Set(),tableScrollClass=''}){
  const title='All service records';
- const [sort,setSort]=useState('newest');
+ const [sort,setSort]=useState('number');
  const [selectedRecord,setSelectedRecord]=useState(null);
  const [viewingRecord,setViewingRecord]=useState(null);
  const jobCards=records.filter(record=>record.recordType!=='gatePass');
@@ -1890,7 +1893,7 @@ function RecordsPage({page,records,allCount,search,setSearch,recordType,setRecor
  });
  const visibleRecords=matchingRecords;
  const sortDate=record=>isGatePass?record.collectionDate:(hasNoReceivedDate(record)?record.createdAt:record.date);
- const sorted=[...visibleRecords].sort((a,b)=>sort==='oldest'?String(sortDate(a)).localeCompare(String(sortDate(b))):String(sortDate(b)).localeCompare(String(sortDate(a))));
+ const sorted=[...visibleRecords].sort((a,b)=>sort==='number'?compareRecordNumbers(a,b,isGatePass):sort==='oldest'?String(sortDate(a)).localeCompare(String(sortDate(b))):String(sortDate(b)).localeCompare(String(sortDate(a))));
  const recordCount=isGatePass?gatePasses.length:jobCards.length;
  const openRecordActions=(event,record)=>{
   if(!rowActionOverlay||event.target.closest('button'))return;
@@ -1914,7 +1917,7 @@ function RecordsPage({page,records,allCount,search,setSearch,recordType,setRecor
      <div><span className="records-table-heading-icon"><ClipboardList size={17}/></span><div><strong>{isGatePass?'Gate pass register':'Job card register'}</strong><small>{recordCount} total {isGatePass?'gate passes':'job cards'}</small></div></div>
      <span className="records-live-status"><span/> Live updates</span>
     </div>
-    <div className="table-toolbar"><RegisterFilters search={search} setSearch={setSearch} sort={sort} setSort={setSort} placeholder={isGatePass?'Search gate pass, model, serial, date, destination, client…':'Search job card, model, serial, contact…'} sortOptions={[{value:'newest',label:'Newest first'},{value:'oldest',label:'Oldest first'}]}/></div>
+    <div className="table-toolbar"><RegisterFilters search={search} setSearch={setSearch} sort={sort} setSort={setSort} placeholder={isGatePass?'Search gate pass, model, serial, date, destination, client…':'Search job card, model, serial, contact…'} sortOptions={[{value:'number',label:isGatePass?'Gate pass number':'Job card number'},{value:'newest',label:'Newest first'},{value:'oldest',label:'Oldest first'}]}/></div>
     {loading?<div className="empty">Loading records…</div>:sorted.length===0?<Empty text={`No matching ${isGatePass?'gate pass':'job card'} records found.`}/>:
      <div className={`table-scroll ${tableScrollClass}`}>{isGatePass?<table className="gate-pass-table">
       <thead><tr><th>Gate pass number</th><th>Item type</th><th>Model number</th><th>Serial number</th><th>Date of collection</th><th>Destination</th><th>Client name</th><th>Registered by</th><th>Updated by</th>{!readOnly&&!rowActionOverlay&&<th>Actions</th>}</tr></thead>
