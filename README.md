@@ -13,6 +13,7 @@ A React/Vite service-record system with Firebase Authentication, MongoDB persist
 - MongoDB stores service records, petty cash entries, home appliance records, store repair items, and client invoices through Mongoose.
 - Reports can be exported on demand to a configured Google spreadsheet.
 - Socket.IO notifies signed-in clients to refresh after a record is created, changed, or deleted.
+- An animated splash screen keeps the workspace hidden until the initial data requests finish. If any request fails, the user can retry or sign out.
 - Every authenticated account currently has access to all service records. Restrict account creation and add authorization roles before storing real customer data.
 
 ## Setup

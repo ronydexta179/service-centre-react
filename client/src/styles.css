@@ -891,6 +891,24 @@ table{font-size:11px}
 .toast-error{background:#fff3f2;color:#8c2826}
 .toast-error>svg{background:#fbe0de;color:#8c2826}
 @media(max-width:560px){.toast{max-width:none}}
+.splash-screen{min-height:100vh;min-height:100dvh;display:grid;place-items:center;padding:32px 22px;background:radial-gradient(circle at 50% 35%,#fff 0,#f2f3f4 60%);color:#303438;text-align:center}
+.splash-content{width:min(100%,420px)}
+.splash-symbol{width:108px;height:108px;position:relative;display:grid;place-items:center;margin:0 auto 30px}
+.splash-ring{position:absolute;inset:0;border:2px solid #dfe5e5;border-top-color:#167c78;border-right-color:#80b8b2;border-radius:50%;animation:splash-spin 1.2s linear infinite}
+.splash-icon{width:70px;height:70px;display:grid;place-items:center;border-radius:22px;background:#e8f2f2;color:#167b78;box-shadow:0 10px 24px #167c7817}
+.splash-symbol.is-error .splash-ring{animation:none;border-color:#e4cccc}
+.splash-eyebrow{margin:0 0 10px;color:#167c78;font-size:10px;font-weight:700;letter-spacing:2px}
+.splash-content h1{margin:0;font:700 24px Manrope,sans-serif;color:#203449}
+.splash-content [role="status"] p{margin:12px 0 22px;color:#718093;font-size:13px;line-height:1.6}
+.splash-progress{height:4px;width:160px;margin:auto;overflow:hidden;border-radius:4px;background:#dfe8e7}
+.splash-progress span{display:block;width:45%;height:100%;border-radius:inherit;background:#167c78;animation:splash-progress 1.5s ease-in-out infinite}
+.splash-error{margin:18px 0;color:#8c2826;font-size:12px;line-height:1.6;text-align:left;overflow-wrap:anywhere}
+.splash-error p{margin:0 0 6px;font-weight:700}
+.splash-error ul{margin:0;padding-left:20px}
+.splash-actions{display:flex;justify-content:center;gap:10px;flex-wrap:wrap}
+@keyframes splash-spin{to{transform:rotate(360deg)}}
+@keyframes splash-progress{0%{transform:translateX(-110%)}100%{transform:translateX(330%)}}
+@media(prefers-reduced-motion:reduce){.splash-ring,.splash-progress span{animation:none}.splash-progress span{width:100%}}
 .empty{color:#969ba1}
 .empty strong{color:#555b62}
 .empty-icon{background:#eceeef;color:#747b82}

@@ -160,9 +160,24 @@ function AuthScreen(){
   </div></div>
 }
 
+function SplashScreen({error,onRetry,onSignOut}){
+ return <main className="splash-screen">
+  <div className="splash-content">
+   <div className={`splash-symbol${error?' is-error':''}`} aria-hidden="true"><div className="splash-ring"/><div className="splash-icon"><Wrench size={28}/></div></div>
+   <p className="splash-eyebrow">SERVICE CENTRE</p>
+   <h1>{error?'Unable to load your workspace':'Getting things ready'}</h1>
+   {error
+    ? <><div className="splash-error" role="alert"><p>Some data could not be loaded:</p><ul>{error.map(message=><li key={message}>{message}</li>)}</ul></div><div className="splash-actions"><button type="button" className="primary" onClick={onRetry}>Try again</button><button type="button" className="secondary" onClick={onSignOut}>Sign out</button></div></>
+    : <div role="status"><p>Loading your records and workspace...</p><div className="splash-progress" aria-hidden="true"><span/></div></div>}
+  </div>
+ </main>;
+}
+
 function App(){
  const [user,setUser]=useState(null);
  const [authReady,setAuthReady]=useState(false);
+ const [initialLoad,setInitialLoad]=useState(null);
+ const [loadAttempt,setLoadAttempt]=useState(0);
  const [records,setRecords]=useState([]);
  const [itemTypes,setItemTypes]=useState([]);
  const [storeCategories,setStoreCategories]=useState([]);
@@ -208,6 +223,7 @@ function App(){
  };
  const selectedCount=tabCounts[page];
  useEffect(()=>{if(!auth){setAuthReady(true);return;}return onAuthStateChanged(auth,u=>{
+  setInitialLoad(current=>current?.user===u?current:null);
   if(u){
    setUser(u);
    createSession(u).catch(error=>console.error('Could not create the API session:',error));
@@ -246,6 +262,13 @@ function App(){
   if(!user){setRecords([]);setItemTypes([]);setDeliveryLocations([]);deletingRecordIdsRef.current=new Set();setDeletingRecordIds(new Set());setPettyCashEntries([]);setPettyCashFundLoads([]);setAppliances([]);setStoreRepairs([]);setReceiveNotes([]);setCalls([]);setAcSurveys([]);setInvoices([]);setPettyCashLoading(false);setPettyCashFundLoadsLoading(false);setAppliancesLoading(false);setStoreRepairsLoading(false);setReceiveNotesLoading(false);setCallsLoading(false);setAcSurveysLoading(false);setInvoicesLoading(false);setLoading(false);return;}
   let active=true;
   let socket;
+  let initializing=true;
+  const reportLoadError=(label,error)=>{
+   console.error(error);
+   const message=`Could not load ${label}: ${error.message}`;
+   if(active&&!initializing)setToast({message,type:'error'});
+   return message;
+  };
   const sessionRefreshTimer=window.setInterval(async()=>{
    try{
     const token=await createSession(user,true);
@@ -265,20 +288,20 @@ function App(){
   setInvoicesLoading(true);
   const loadRecords=async()=>{
    try{const data=await apiRequest(user,'/api/records');if(active)setRecords(current=>{const loadedIds=new Set(data.map(record=>record.id));const recordsAnimatingOut=current.filter(record=>deletingRecordIdsRef.current.has(record.id)&&!loadedIds.has(record.id));return [...data,...recordsAnimatingOut];});}
-   catch(e){console.error(e);if(active)setToast({message:`Could not load records: ${e.message}`,type:'error'});}
+   catch(e){return reportLoadError('records',e);}
    finally{if(active)setLoading(false);}
   };
   const loadItemTypes=async()=>{
    try{const data=await apiRequest(user,'/api/item-types');if(active)setItemTypes(data);}
-   catch(e){console.error(e);if(active)setToast({message:`Could not load item types: ${e.message}`,type:'error'});}
+   catch(e){return reportLoadError('item types',e);}
   };
   const loadStoreCategories=async()=>{
    try{const data=await apiRequest(user,'/api/store-repair-categories');if(active)setStoreCategories(data);}
-   catch(e){console.error(e);if(active)setToast({message:`Could not load categories: ${e.message}`,type:'error'});}
+   catch(e){return reportLoadError('categories',e);}
   };
   const loadResource=(path,setter,setResourceLoading,label)=>async()=>{
    try{const data=await apiRequest(user,path);if(active)setter(data);}
-   catch(e){console.error(e);if(active)setToast({message:`Could not load ${label}: ${e.message}`,type:'error'});}
+   catch(e){return reportLoadError(label,e);}
    finally{if(active)setResourceLoading(false);}
   };
   const loadPettyCash=loadResource('/api/petty-cash',setPettyCashEntries,setPettyCashLoading,'petty cash entries');
@@ -320,8 +343,10 @@ function App(){
    loadAcSurveys(),
    loadInvoices(),
   ];
-  Promise.all(initialLoads).then(()=>{
+  Promise.all(initialLoads).then(results=>{
    if(!active)return;
+   initializing=false;
+   setInitialLoad({user,errors:results.filter(Boolean)});
    initialResourcesLoaded=true;
    if(realtimeConnected)reloadResources();
   });
@@ -363,7 +388,7 @@ function App(){
    socket.connect();
   }).catch(e=>{console.error('Realtime connection failed:',e);});
   return()=>{active=false;window.clearInterval(sessionRefreshTimer);socket?.disconnect();};
- },[user]);
+ },[user,loadAttempt]);
  useEffect(()=>{if(!toast)return;const t=setTimeout(()=>setToast(null),3500);return()=>clearTimeout(t)},[toast]);
  const counts=useMemo(()=>{const jobs=records.filter(r=>r.recordType!=='gatePass');return {total:jobs.length,...summarizeJobStatuses(jobs)}},[records]);
  const notify=(message,type='success')=>setToast({message,type});
@@ -524,8 +549,10 @@ function App(){
   }catch(e){notify(`Could not delete ${label.toLowerCase()}: ${e.message}`,'error');return false;}
  };
  if(!firebaseConfigured)return <div className="setup-screen"><div className="setup-card"><div className="brand-mark"><Wrench/></div><p className="eyebrow">INITIAL SETUP</p><h1>Connect your Firebase project</h1><p className="muted">The app is ready. Add your Firebase web app credentials to the <code>.env</code> file, then restart the development server.</p><ol><li>Open Firebase Console and create a project.</li><li>Add a Web App and copy its configuration.</li><li>Enable Email/Password and Google under Authentication → Sign-in method.</li><li>Configure MongoDB and Firebase Admin credentials for the API.</li><li>Copy <code>.env.example</code> to <code>.env</code> and fill in the values.</li></ol><p className="tiny muted">Full instructions are in README.md.</p></div></div>;
- if(!authReady)return <div className="loading-screen">Loading service centre…</div>;
+ if(!authReady)return <SplashScreen/>;
  if(!user)return <AuthScreen/>;
+ if(initialLoad?.user!==user)return <SplashScreen/>;
+ if(initialLoad.errors.length)return <SplashScreen error={initialLoad.errors} onRetry={()=>{setInitialLoad(null);setLoadAttempt(attempt=>attempt+1);}} onSignOut={async()=>{await clearSession();await signOut(auth);}}/>;
  const active=nav.find(n=>n.id===page)?.label||'Dashboard';
  return <div className="app-shell">
   <aside id="workspace-navigation" className={`sidebar ${mobileNav?'open':''}`}>
