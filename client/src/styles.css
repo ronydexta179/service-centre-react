@@ -157,8 +157,24 @@
 .technicians-table{min-width:720px}
 .technicians-table th{background:#f5f9f7;color:#6b8278}
 .technicians-table tbody tr:hover td{background:#f8fbf9}
+.technician-table-row{cursor:pointer}
+.technician-table-row:focus-visible td{box-shadow:inset 0 0 0 2px #5ba7a0;outline:0}
 .technician-job-count{display:inline-flex;min-width:30px;justify-content:center;padding:5px 8px;border-radius:12px;background:#edf2f0;color:#435d53;font-weight:700}
 .technician-job-count.pending-count{background:#fff4df;color:#8a641c}
+.overlay-card.technician-detail-overlay{width:min(600px,100%);padding:24px}
+.technician-detail-hero{display:flex;align-items:center;gap:12px;padding:15px;border:1px solid #dcefe8;border-radius:10px;background:#f3faf7}
+.technician-detail-icon{display:grid;place-items:center;flex-shrink:0;width:42px;height:42px;border-radius:10px;background:#e1f3eb;color:#167c78}
+.technician-detail-hero h3{margin:0;color:#26394c;font:700 16px Manrope}
+.technician-detail-hero p{margin:4px 0 0;color:#738395;font-size:11px}
+.technician-detail-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:16px 0}
+.technician-detail-grid>div{padding:12px;border:1px solid #edf1ef;border-radius:8px;background:#fafcfb;overflow-wrap:anywhere}
+.technician-detail-grid dt{color:#82918b;font-size:10px}
+.technician-detail-grid dd{margin:6px 0 0;color:#34495d;font-size:12px;font-weight:700}
+.technician-detail-jobs h3{margin:0 0 10px;color:#26394c;font:700 13px Manrope}
+.technician-detail-job{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:11px 0;border-top:1px solid #edf0f3}
+.technician-detail-job strong,.technician-detail-job div span{display:block;font-size:11px;overflow-wrap:anywhere}
+.technician-detail-job div span{margin-top:4px;color:#738395}
+@media(max-width:560px){.overlay-card.technician-detail-overlay{padding:16px}}
 .overlay-card.appliance-technician-overlay{width:min(520px,100%);padding:24px}
 .technician-form-intro{display:flex;align-items:center;gap:12px;padding:14px;margin-bottom:20px;border:1px solid #dcefe8;border-radius:10px;background:#f3faf7;color:#496b60}
 .technician-form-intro>span{display:grid;place-items:center;flex-shrink:0;width:38px;height:38px;border-radius:9px;background:#e1f3eb;color:#167c78}
