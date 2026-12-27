@@ -139,9 +139,18 @@
 .appliance-overview-panel h2{font:700 14px Manrope;margin:0 0 15px;color:#26394c}
 .appliance-technicians-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:15px}
 .appliance-technicians-heading h2{margin:0}
-.appliance-preview-group,.appliance-preview-row{border-top:1px solid #edf0f3;padding:10px 0;font-size:11px;color:#526477;overflow-wrap:anywhere}
-.appliance-preview-group>strong,.appliance-preview-row>strong{color:#26394c}
-.appliance-preview-group>.muted,.appliance-preview-row>.muted{display:block}
+.secondary.appliance-add-technician{border-color:#b9ded5;background:#edf8f4;color:#176b5b;padding:8px 11px;transition:background-color .2s ease,border-color .2s ease}
+.secondary.appliance-add-technician:hover{background:#dff2eb;border-color:#82c3b0}
+.secondary.appliance-add-technician:focus-visible{outline:2px solid #167c78;outline-offset:2px}
+.appliance-technician-list{display:grid;gap:10px}
+.appliance-technician-card{padding:13px;border:1px solid #e1ebe7;border-radius:9px;background:#f8fbf9;overflow-wrap:anywhere}
+.appliance-technician-card h3{margin:0 0 10px;font:700 13px Manrope;color:#26394c}
+.appliance-technician-details{display:grid;gap:7px}
+.appliance-technician-details p{display:flex;justify-content:space-between;gap:12px;margin:0;font-size:11px;color:#738395}
+.appliance-technician-details strong{color:#34495d;text-align:right}
+.appliance-preview-row{border-top:1px solid #edf0f3;padding:10px 0;font-size:11px;color:#526477;overflow-wrap:anywhere}
+.appliance-preview-row>strong{color:#26394c}
+.appliance-preview-row>.muted{display:block}
 .appliance-day-selector{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px}
 .appliance-day-selector .secondary{padding:8px 10px}
 .appliance-row-warning{display:block;color:#b34f48;margin-top:5px;max-width:180px;white-space:normal}

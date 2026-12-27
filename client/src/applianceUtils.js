@@ -11,6 +11,15 @@ export function technicianKey(name) {
  return String(name || '').trim().toLowerCase();
 }
 
+export function technicianJobCounts(entries, name) {
+ const key = technicianKey(name);
+ const assigned = key ? entries.filter(entry => technicianKey(entry.technician) === key) : [];
+ return {
+  pending: assigned.filter(entry => ['Booked', 'In progress'].includes(applianceStatus(entry))).length,
+  total: assigned.length,
+ };
+}
+
 export function applianceAssignmentWarning(entry, technicians) {
  const name = technicianKey(entry.technician);
  if (!name) return '';

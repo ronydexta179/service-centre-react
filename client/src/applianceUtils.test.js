@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
-import { applianceAssignmentWarning, applianceStatus, workingWeek } from './applianceUtils.js';
+import { applianceAssignmentWarning, applianceStatus, technicianJobCounts, workingWeek } from './applianceUtils.js';
 import { localDateInputValue } from './dateUtils.js';
 
 test('maps existing appliance statuses without changing saved records', () => {
@@ -16,6 +16,20 @@ test('flags unregistered technicians and missing work dates', () => {
  assert.match(applianceAssignmentWarning({technician:' jane doe '}, technicians), /work date/);
  assert.equal(applianceAssignmentWarning({technician:'Jane Doe',workDate:'2026-12-28'}, technicians), '');
  assert.equal(applianceAssignmentWarning({}, technicians), '');
+});
+
+test('counts each technician’s pending and total assigned jobs, including legacy statuses', () => {
+ const entries = [
+  {technician:' Jane ',status:'Booked'},
+  {technician:'JANE',status:'Waiting-Spare'},
+  {technician:'Jane',status:'Pending'},
+  {technician:'jane',status:'Ready'},
+  {technician:'Other',status:'Booked'},
+  {status:'Pending'},
+ ];
+ assert.deepEqual(technicianJobCounts(entries, 'jane'), {pending:3,total:4});
+ assert.deepEqual(technicianJobCounts(entries, 'Other'), {pending:1,total:1});
+ assert.deepEqual(technicianJobCounts(entries, ''), {pending:0,total:0});
 });
 
 test('working-week selector covers Monday through Saturday, including year boundaries', () => {
