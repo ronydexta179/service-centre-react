@@ -120,11 +120,17 @@
 .petty-cash-table{min-width:650px}
 .appliance-table{min-width:1450px}
 .appliance-actions{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:22px}
-.primary.appliance-register-button{min-width:44px;min-height:44px;padding:10px;background:#167c78;border-color:#167c78}
+.primary.appliance-register-button{min-width:44px;min-height:44px;padding:10px;gap:0;background:#167c78;border-color:#167c78;transition:background-color .35s ease,border-color .35s ease,box-shadow .35s ease}
 .primary.appliance-register-button:hover{background:#116d69;border-color:#116d69}
-.appliance-register-button span{display:none}
-.appliance-register-button:hover svg,.appliance-register-button:focus-visible svg{display:none}
-.appliance-register-button:hover span,.appliance-register-button:focus-visible span{display:inline}
+.appliance-register-icon{position:relative;display:block;width:18px;height:18px;flex-shrink:0}
+.appliance-register-icon svg{position:absolute;inset:0;transition:opacity .3s ease,transform .4s cubic-bezier(.22,1,.36,1)}
+.appliance-register-appliance{opacity:0;transform:scale(.75) rotate(-12deg)}
+.appliance-register-label{display:block;max-width:0;margin-left:0;overflow:hidden;opacity:0;transition:max-width .4s cubic-bezier(.22,1,.36,1),margin-left .4s cubic-bezier(.22,1,.36,1),opacity .3s ease}
+.appliance-register-button:is(:hover,:focus-visible) .appliance-register-plus{opacity:0;transform:scale(.75) rotate(90deg)}
+.appliance-register-button:is(:hover,:focus-visible) .appliance-register-appliance{opacity:1;transform:scale(1);animation:appliance-register-sway 1.8s ease-in-out infinite}
+.appliance-register-button:is(:hover,:focus-visible) .appliance-register-label{max-width:8rem;margin-left:8px;opacity:1}
+@keyframes appliance-register-sway{0%,100%{transform:rotate(0)}25%{transform:rotate(-5deg)}75%{transform:rotate(5deg)}}
+@media(prefers-reduced-motion:reduce){.primary.appliance-register-button,.appliance-register-icon svg,.appliance-register-label{transition:none}.appliance-register-button:is(:hover,:focus-visible) .appliance-register-appliance{animation:none}}
 @media(max-width:560px){.page-intro.appliance-page-intro{flex-direction:row;align-items:flex-start}.page-intro>.appliance-register-button{width:auto;flex-shrink:0}}
 .appliance-stats{margin-bottom:20px}
 .appliance-warning{margin-bottom:18px}

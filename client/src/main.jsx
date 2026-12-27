@@ -1,7 +1,7 @@
 import React, { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { EmailAuthProvider, GoogleAuthProvider, onAuthStateChanged, reauthenticateWithCredential, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, signInWithPopup, signOut, updateProfile } from 'firebase/auth';
-import { Activity, Archive, BarChart3, Bell, CalendarDays, Camera, Check, ChevronDown, ClipboardList, Clock3, Download, Eye, EyeOff, FilePlus2, FileText, Filter, LayoutDashboard, LogOut, Menu, Package, Phone, Plus, Search, Settings, ShieldCheck, Trash2, Wallet, Wrench, X } from 'lucide-react';
+import { Activity, Archive, BarChart3, Bell, CalendarDays, Camera, Check, ChevronDown, ClipboardList, Clock3, Download, Eye, EyeOff, FilePlus2, FileText, Filter, LayoutDashboard, LogOut, Menu, Package, Phone, Plus, Search, Settings, ShieldCheck, Trash2, Wallet, WashingMachine, Wrench, X } from 'lucide-react';
 import { auth, firebaseConfigured } from './firebase';
 import { apiRequest, clearSession, connectRealtime, createSession } from './api';
 import { BULK_RECORD_CONFIGS } from './bulkRecordConfig';
@@ -1547,7 +1547,7 @@ function AppliancesPage({entries,technicians=[],itemTypes,onCreateItemType,onDel
  </form>;
  const screenTitle={overview:'Home appliances',register:'Register a home appliance',technician:'Add technician',dispatch:'Dispatch',pending:'Pending jobs',records:'Appliance records'}[screen];
  return <div className="data-register">
-  <div className={`page-intro ${!readOnly&&screen==='overview'?'appliance-page-intro':''}`}><div><p className="eyebrow">CUSTOMER SERVICE REGISTER</p><h1>{readOnly?'Home appliances':screenTitle}</h1><p className="muted">{entries.length} appliance records</p></div>{!readOnly&&(screen==='overview'?<button type="button" className="primary appliance-register-button" aria-label="Register a home appliance" title="Register a home appliance" onClick={()=>{setSearch('');setScreen('register');}}><Plus size={18} aria-hidden="true"/><span aria-hidden="true">Register</span></button>:<button type="button" className="secondary" onClick={()=>{reset();setScreen('overview');}}>Back to overview</button>)}</div>
+  <div className={`page-intro ${!readOnly&&screen==='overview'?'appliance-page-intro':''}`}><div><p className="eyebrow">CUSTOMER SERVICE REGISTER</p><h1>{readOnly?'Home appliances':screenTitle}</h1><p className="muted">{entries.length} appliance records</p></div>{!readOnly&&(screen==='overview'?<button type="button" className="primary appliance-register-button" aria-label="Register a home appliance" title="Register a home appliance" onClick={()=>{setSearch('');setScreen('register');}}><span className="appliance-register-icon" aria-hidden="true"><Plus className="appliance-register-plus" size={18}/><WashingMachine className="appliance-register-appliance" size={18}/></span><span className="appliance-register-label" aria-hidden="true">Register</span></button>:<button type="button" className="secondary" onClick={()=>{reset();setScreen('overview');}}>Back to overview</button>)}</div>
   {!readOnly&&screen==='overview'&&<>
    <div className="appliance-actions">
     {[['technician','Add technician'],['dispatch','View dispatch'],['pending','Check pending jobs'],['records','Records']].map(([value,label])=><button type="button" key={value} className="secondary" onClick={()=>{setSearch('');setScreen(value);}}>{label}</button>)}
