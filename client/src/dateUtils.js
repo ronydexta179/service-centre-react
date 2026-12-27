@@ -1,5 +1,20 @@
 const pad = (value) => String(value).padStart(2, '0');
 
+export function localDateInputValue(date) {
+ return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+export function subscribeToMinuteClock(onTick) {
+ let timer;
+ const tick = () => {
+  const now = new Date();
+  onTick(now);
+  timer = setTimeout(tick, 60000 - now.getTime() % 60000);
+ };
+ tick();
+ return () => clearTimeout(timer);
+}
+
 export function parseBulkImportDate(value) {
  const match = /^(\d{2})-(\d{2})-(\d{4})$/.exec(String(value ?? '').trim());
  if (!match) throw new Error('Dates must use DD-MM-YYYY.');

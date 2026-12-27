@@ -5,7 +5,7 @@ import { Activity, Archive, BarChart3, Bell, CalendarDays, Camera, Check, Chevro
 import { auth, firebaseConfigured } from './firebase';
 import { apiRequest, clearSession, connectRealtime, createSession } from './api';
 import { BULK_RECORD_CONFIGS } from './bulkRecordConfig';
-import { formatDate } from './dateUtils';
+import { formatDate, localDateInputValue, subscribeToMinuteClock } from './dateUtils';
 import { reportBreakdown, reportCsvRows, reportDateInRange, reportSheetRows, wardMovementShares } from './reportUtils';
 import { decodeSerial, isTvItem, readModelFromFrame, scanLabel } from './labelOcr';
 import { showSelectedTabBadge } from './tabBadge';
@@ -1852,14 +1852,27 @@ function ACTeamPage({surveys,loading,invoices,invoicesLoading,onSaveSurvey,onDel
 }
 
 function CallsPage({calls,loading,view,onSave,onDelete,readOnly=false}){
- const emptyForm=()=>({callerName:'',recordedDate:today(),recordedTime:new Date().toTimeString().slice(0,5),issue:'',status:'Pending'});
+ const emptyForm=()=>({callerName:'',recordedDate:'',recordedTime:'',issue:'',status:'Pending'});
  const [form,setForm]=useState(emptyForm);
  const [editingId,setEditingId]=useState(null);
+ const [clock,setClock]=useState(()=>new Date());
+ const [manualDate,setManualDate]=useState(false);
+ const [manualTime,setManualTime]=useState(false);
  const [busy,setBusy]=useState(false);
  const [search,setSearch]=useState('');
  const [sort,setSort]=useState('newest');
  const [activeView,setActiveView]=useState(view);
  const isArchive=activeView==='archive';
+ useEffect(()=>{
+  if(readOnly)return;
+  const unsubscribe=subscribeToMinuteClock(setClock);
+  const refresh=()=>setClock(new Date());
+  window.addEventListener('focus',refresh);
+  document.addEventListener('visibilitychange',refresh);
+  return ()=>{unsubscribe();window.removeEventListener('focus',refresh);document.removeEventListener('visibilitychange',refresh);};
+ },[readOnly]);
+ const recordedDate=editingId!==null||manualDate?form.recordedDate:localDateInputValue(clock);
+ const recordedTime=editingId!==null||manualTime?form.recordedTime:clock.toTimeString().slice(0,5);
  const viewCalls=calls.filter(call=>isArchive?call.status==='Sorted':call.status!=='Sorted');
  const term=search.trim().toLowerCase();
  const filteredCalls=viewCalls.filter(call=>!term||[call.callerName,call.recordedDate,call.recordedTime,call.issue,call.status].some(value=>String(value??'').toLowerCase().includes(term)));
@@ -1868,12 +1881,13 @@ function CallsPage({calls,loading,view,onSave,onDelete,readOnly=false}){
   const dateB=`${b.recordedDate}T${b.recordedTime}`;
   return sort==='oldest'?dateA.localeCompare(dateB):dateB.localeCompare(dateA);
  });
- const reset=()=>{setForm(emptyForm());setEditingId(null);};
+ const reset=()=>{setForm(emptyForm());setEditingId(null);setManualDate(false);setManualTime(false);setClock(new Date());};
  const change=(field,value)=>setForm(current=>({...current,[field]:value}));
  const submit=async(event)=>{
   event.preventDefault();
   setBusy(true);
-  const saved=await onSave({...form,callerName:form.callerName.trim(),issue:form.issue.trim()},editingId);
+  const now=new Date();
+  const saved=await onSave({...form,recordedDate:editingId!==null||manualDate?form.recordedDate:localDateInputValue(now),recordedTime:editingId!==null||manualTime?form.recordedTime:now.toTimeString().slice(0,5),callerName:form.callerName.trim(),issue:form.issue.trim()},editingId);
   if(saved)reset();
   setBusy(false);
  };
@@ -1884,8 +1898,8 @@ function CallsPage({calls,loading,view,onSave,onDelete,readOnly=false}){
  const formElement=<form className="panel data-form" onSubmit={submit}>
   <div className="data-form-grid">
    <Field label="Caller name *"><input required value={form.callerName} onChange={event=>change('callerName',event.target.value)} placeholder="Caller name"/></Field>
-   <Field label="Date recorded *"><input type="date" required value={form.recordedDate} onChange={event=>change('recordedDate',event.target.value)}/></Field>
-   <Field label="Time recorded *"><input type="time" required value={form.recordedTime} onChange={event=>change('recordedTime',event.target.value)}/></Field>
+   <Field label="Date recorded *"><input type="date" required value={recordedDate} onChange={event=>{setManualDate(true);change('recordedDate',event.target.value);}}/></Field>
+   <Field label="Time recorded *"><input type="time" required value={recordedTime} onChange={event=>{setManualTime(true);change('recordedTime',event.target.value);}}/></Field>
    <Field label="Call status *"><select required value={form.status} onChange={event=>change('status',event.target.value)}><option value="Pending">Pending</option><option value="Sorted">Sorted</option></select></Field>
    <Field label="Issue to be sorted *" wide><textarea required rows="3" value={form.issue} onChange={event=>change('issue',event.target.value)} placeholder="Describe the issue…"/></Field>
   </div>
