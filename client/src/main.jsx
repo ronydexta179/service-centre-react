@@ -1510,7 +1510,7 @@ function AppliancesPage({entries,technicians=[],itemTypes,onCreateItemType,onDel
   event.preventDefault();
   setBusy(true);
   const saved=await onSave({...form,item:form.item.trim(),model:form.model.trim(),name:form.name.trim(),contact:form.contact.trim(),location:form.location.trim(),issue:form.issue.trim(),technician:form.technician.trim()},editingId);
-  if(saved)reset();
+  if(saved){reset();if(editingId===null)setScreen('overview');}
   setBusy(false);
  };
  const addTechnician=async(event)=>{
@@ -1547,10 +1547,10 @@ function AppliancesPage({entries,technicians=[],itemTypes,onCreateItemType,onDel
  </form>;
  const screenTitle={overview:'Home appliances',register:'Register a home appliance',technician:'Add technician',dispatch:'Dispatch',pending:'Pending jobs',records:'Appliance records'}[screen];
  return <div className="data-register">
-  <div className="page-intro"><div><p className="eyebrow">CUSTOMER SERVICE REGISTER</p><h1>{readOnly?'Home appliances':screenTitle}</h1><p className="muted">{entries.length} appliance records</p></div>{!readOnly&&screen!=='overview'&&<button type="button" className="secondary" onClick={()=>{reset();setScreen('overview');}}>Back to overview</button>}</div>
+  <div className={`page-intro ${!readOnly&&screen==='overview'?'appliance-page-intro':''}`}><div><p className="eyebrow">CUSTOMER SERVICE REGISTER</p><h1>{readOnly?'Home appliances':screenTitle}</h1><p className="muted">{entries.length} appliance records</p></div>{!readOnly&&(screen==='overview'?<button type="button" className="primary appliance-register-button" aria-label="Register a home appliance" title="Register a home appliance" onClick={()=>{setSearch('');setScreen('register');}}><Plus size={18} aria-hidden="true"/><span aria-hidden="true">Register</span></button>:<button type="button" className="secondary" onClick={()=>{reset();setScreen('overview');}}>Back to overview</button>)}</div>
   {!readOnly&&screen==='overview'&&<>
    <div className="appliance-actions">
-    {[['register','Register a home appliance'],['technician','Add technician'],['dispatch','View dispatch'],['pending','Check pending jobs'],['records','Records']].map(([value,label])=><button type="button" key={value} className="secondary" onClick={()=>{setSearch('');setScreen(value);}}>{label}</button>)}
+    {[['technician','Add technician'],['dispatch','View dispatch'],['pending','Check pending jobs'],['records','Records']].map(([value,label])=><button type="button" key={value} className="secondary" onClick={()=>{setSearch('');setScreen(value);}}>{label}</button>)}
    </div>
    {loading?<div className="empty">Loading appliance records…</div>:<>
     <div className="stats-grid appliance-stats"><Stat title="Technicians" value={technicians.length} note="Registered technicians" icon={Wrench} tone="navy"/><Stat title="Assigned jobs" value={assigned.length} note="Linked to a technician" icon={ClipboardList} tone="green"/><Stat title="Pending booking" value={unassigned.length} note="Not assigned" icon={Clock3} tone="amber"/><Stat title="Assignments needing attention" value={warnings.length} note="Missing technician or date" icon={Bell} tone="purple"/></div>

@@ -120,6 +120,12 @@
 .petty-cash-table{min-width:650px}
 .appliance-table{min-width:1450px}
 .appliance-actions{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:22px}
+.primary.appliance-register-button{min-width:44px;min-height:44px;padding:10px;background:#167c78;border-color:#167c78}
+.primary.appliance-register-button:hover{background:#116d69;border-color:#116d69}
+.appliance-register-button span{display:none}
+.appliance-register-button:hover svg,.appliance-register-button:focus-visible svg{display:none}
+.appliance-register-button:hover span,.appliance-register-button:focus-visible span{display:inline}
+@media(max-width:560px){.page-intro.appliance-page-intro{flex-direction:row;align-items:flex-start}.page-intro>.appliance-register-button{width:auto;flex-shrink:0}}
 .appliance-stats{margin-bottom:20px}
 .appliance-warning{margin-bottom:18px}
 .appliance-overview-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px}
