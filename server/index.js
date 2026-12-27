@@ -13,6 +13,7 @@ import cookieParser from 'cookie-parser';
 import jwt from 'jsonwebtoken';
 import { exportGoogleSheetsReport, sheetsExportErrorMessage } from './googleSheetsReport.js';
 import { StoreRepair, StoreRepairCategory } from './storeRepair.js';
+import { CallRecord } from './callRecord.js';
 import { createNumberedRecord, updateNumberedRecord } from './serviceRecordNumbers.js';
 
 dotenv.config({ path: new URL('.env', import.meta.url) });
@@ -159,18 +160,6 @@ const homeApplianceSchema = new mongoose.Schema({
 }, { timestamps: true, versionKey: false });
 
 const HomeAppliance = mongoose.model('HomeAppliance', homeApplianceSchema);
-
-const callSchema = new mongoose.Schema({
-  callerName: { type: String, required: true, trim: true },
-  recordedDate: { type: String, required: true, match: /^\d{4}-\d{2}-\d{2}$/ },
-  recordedTime: { type: String, required: true, match: /^(?:[01]\d|2[0-3]):[0-5]\d$/ },
-  issue: { type: String, required: true, trim: true },
-  status: { type: String, enum: ['Pending', 'Sorted'], default: 'Pending' },
-  createdBy: { type: String, default: '', trim: true },
-  updatedBy: { type: String, default: '', trim: true },
-}, { timestamps: true, versionKey: false });
-
-const CallRecord = mongoose.model('CallRecord', callSchema);
 
 const acSurveySchema = new mongoose.Schema({
   clientName: { type: String, required: true, trim: true, maxlength: 120 },
@@ -685,7 +674,7 @@ registerCrudRoutes('/api/petty-cash/loads', PettyCashFundLoad, ['date', 'time', 
   deleteGuard: pettyCashFundLoadDeleteGuard,
 });
 registerCrudRoutes('/api/appliances', HomeAppliance, ['date', 'item', 'model', 'name', 'contact', 'location', 'issue', 'status', 'technician', 'purchaseDate'], 'appliances:changed', 'Home appliance', {});
-registerCrudRoutes('/api/calls', CallRecord, ['callerName', 'recordedDate', 'recordedTime', 'issue', 'status'], 'calls:changed', 'Call', {});
+registerCrudRoutes('/api/calls', CallRecord, ['callerName', 'contact', 'recordedDate', 'recordedTime', 'hasItem', 'itemType', 'model', 'issue', 'status'], 'calls:changed', 'Call', {});
 registerCrudRoutes('/api/ac-surveys', AcSurvey, ['clientName', 'clientContact', 'clientEmail', 'siteLocation', 'surveyDate', 'surveyTime', 'visitDate', 'visitTime', 'acType', 'capacity', 'units', 'surveyNotes', 'requirements', 'status'], 'ac-surveys:changed', 'AC survey', {});
 registerCrudRoutes('/api/receive-notes', ReceiveNote, ['location', 'fromWhere', 'toWhere', 'deliveryDate', 'item', 'model', 'serial', 'items'], 'receive-notes:changed', 'Delivery note', {});
 app.get('/api/delivery-locations', route(async (_req, res) => {

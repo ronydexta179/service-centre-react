@@ -1852,7 +1852,7 @@ function ACTeamPage({surveys,loading,invoices,invoicesLoading,onSaveSurvey,onDel
 }
 
 function CallsPage({calls,loading,view,onSave,onDelete,readOnly=false}){
- const emptyForm=()=>({callerName:'',recordedDate:'',recordedTime:'',issue:'',status:'Pending'});
+ const emptyForm=()=>({callerName:'',contact:'',recordedDate:'',recordedTime:'',hasItem:false,itemType:'',model:'',issue:'',status:'Pending'});
  const [form,setForm]=useState(emptyForm);
  const [editingId,setEditingId]=useState(null);
  const [clock,setClock]=useState(()=>new Date());
@@ -1861,6 +1861,7 @@ function CallsPage({calls,loading,view,onSave,onDelete,readOnly=false}){
  const [busy,setBusy]=useState(false);
  const [search,setSearch]=useState('');
  const [sort,setSort]=useState('newest');
+ const [section,setSection]=useState('register');
  const [activeView,setActiveView]=useState(view);
  const isArchive=activeView==='archive';
  useEffect(()=>{
@@ -1875,7 +1876,7 @@ function CallsPage({calls,loading,view,onSave,onDelete,readOnly=false}){
  const recordedTime=editingId!==null||manualTime?form.recordedTime:clock.toTimeString().slice(0,5);
  const viewCalls=calls.filter(call=>isArchive?call.status==='Sorted':call.status!=='Sorted');
  const term=search.trim().toLowerCase();
- const filteredCalls=viewCalls.filter(call=>!term||[call.callerName,call.recordedDate,call.recordedTime,call.issue,call.status].some(value=>String(value??'').toLowerCase().includes(term)));
+ const filteredCalls=viewCalls.filter(call=>!term||[call.callerName,call.contact,call.recordedDate,call.recordedTime,call.itemType,call.model,call.issue,call.status].some(value=>String(value??'').toLowerCase().includes(term)));
  const sortedCalls=[...filteredCalls].sort((a,b)=>{
   const dateA=`${a.recordedDate}T${a.recordedTime}`;
   const dateB=`${b.recordedDate}T${b.recordedTime}`;
@@ -1887,40 +1888,47 @@ function CallsPage({calls,loading,view,onSave,onDelete,readOnly=false}){
   event.preventDefault();
   setBusy(true);
   const now=new Date();
-  const saved=await onSave({...form,recordedDate:editingId!==null||manualDate?form.recordedDate:localDateInputValue(now),recordedTime:editingId!==null||manualTime?form.recordedTime:now.toTimeString().slice(0,5),callerName:form.callerName.trim(),issue:form.issue.trim()},editingId);
+  const saved=await onSave({...form,recordedDate:editingId!==null||manualDate?form.recordedDate:localDateInputValue(now),recordedTime:editingId!==null||manualTime?form.recordedTime:now.toTimeString().slice(0,5),callerName:form.callerName.trim(),contact:form.contact.trim(),itemType:form.hasItem?form.itemType.trim():'',model:form.hasItem?form.model.trim():'',issue:form.issue.trim()},editingId);
   if(saved)reset();
   setBusy(false);
  };
  const edit=call=>{
   setEditingId(call.id);
-  setForm({callerName:call.callerName,recordedDate:call.recordedDate,recordedTime:call.recordedTime,issue:call.issue,status:call.status||'Pending'});
+  setForm({callerName:call.callerName,contact:call.contact||'',recordedDate:call.recordedDate,recordedTime:call.recordedTime,hasItem:!!call.hasItem,itemType:call.itemType||'',model:call.model||'',issue:call.issue,status:call.status||'Pending'});
  };
  const formElement=<form className="panel data-form" onSubmit={submit}>
   <div className="data-form-grid">
    <Field label="Caller name *"><input required value={form.callerName} onChange={event=>change('callerName',event.target.value)} placeholder="Caller name"/></Field>
+   <Field label="Contact *"><input type="tel" required maxLength="120" value={form.contact} onChange={event=>change('contact',event.target.value)} placeholder="Phone number"/></Field>
    <Field label="Date recorded *"><input type="date" required value={recordedDate} onChange={event=>{setManualDate(true);change('recordedDate',event.target.value);}}/></Field>
    <Field label="Time recorded *"><input type="time" required value={recordedTime} onChange={event=>{setManualTime(true);change('recordedTime',event.target.value);}}/></Field>
    <Field label="Call status *"><select required value={form.status} onChange={event=>change('status',event.target.value)}><option value="Pending">Pending</option><option value="Sorted">Sorted</option></select></Field>
+   <div className="record-continue-option call-item-toggle"><button type="button" role="switch" aria-checked={form.hasItem} aria-label="Record an item" className={`record-continue-toggle ${form.hasItem?'enabled':''}`} onClick={()=>change('hasItem',!form.hasItem)}><span/></button><span>Record an item</span></div>
+   {form.hasItem&&<><Field label="Item name / type *"><input required maxLength="120" value={form.itemType} onChange={event=>change('itemType',event.target.value)} placeholder="e.g. Television"/></Field><Field label="Model number"><input maxLength="120" value={form.model} onChange={event=>change('model',event.target.value)} placeholder="Model number, if known"/></Field></>}
    <Field label="Issue to be sorted *" wide><textarea required rows="3" value={form.issue} onChange={event=>change('issue',event.target.value)} placeholder="Describe the issue…"/></Field>
   </div>
   <div className="form-actions"><span className="muted tiny">Sorted calls move to the archive automatically.</span><div className="data-form-actions">{editingId&&<button className="secondary" type="button" onClick={reset}>Cancel</button>}<button className="primary" disabled={busy}>{busy?'Saving…':editingId?'Save changes':'Add call'}</button></div></div>
  </form>;
  const statusBadge=call=><span className={`badge ${call.status==='Sorted'?'ready':'pending'}`}>{call.status==='Sorted'?'Sorted':'Pending'}</span>;
  return <div className="data-register">
-  <div className="page-intro"><div><p className="eyebrow">CALL REGISTER</p><h1>{isArchive?'Archive calls':'Pending calls'}</h1><p className="muted">{viewCalls.length} {isArchive?'archived':'pending'} calls</p></div></div>
-  {!readOnly&&<div className="segmented call-view-tabs" role="group" aria-label="Filter calls by status">
+  <div className="page-intro"><div><p className="eyebrow">CALL REGISTER</p><h1>{readOnly?(isArchive?'Archive calls':'Pending calls'):'Pending calls'}</h1><p className="muted">{readOnly?`${viewCalls.length} ${isArchive?'archived':'pending'} calls`:'Register calls or review pending and archived calls.'}</p></div></div>
+  {!readOnly&&<div className="segmented call-view-tabs" role="group" aria-label="Call register sections">
+   <button type="button" className={section==='register'?'selected':''} aria-pressed={section==='register'} onClick={()=>setSection('register')}>Register call</button>
+   <button type="button" className={section==='records'?'selected':''} aria-pressed={section==='records'} onClick={()=>setSection('records')}>Call records</button>
+  </div>}
+  {!readOnly&&(editingId?<Overlay title="Edit call" onClose={reset}>{formElement}</Overlay>:section==='register'&&formElement)}
+  {!readOnly&&section==='records'&&<div className="segmented call-view-tabs call-status-tabs" role="group" aria-label="Filter calls by status">
    <button type="button" className={!isArchive?'selected':''} aria-pressed={!isArchive} onClick={()=>setActiveView('pending')}>Pending<span className="status-filter-count">{calls.filter(call=>call.status!=='Sorted').length}</span></button>
    <button type="button" className={isArchive?'selected':''} aria-pressed={isArchive} onClick={()=>setActiveView('archive')}>Archive<span className="status-filter-count">{calls.filter(call=>call.status==='Sorted').length}</span></button>
   </div>}
-  {!readOnly&&(editingId?<Overlay title="Edit call" onClose={reset}>{formElement}</Overlay>:!isArchive&&formElement)}
-  <div className="panel table-panel data-table">
-   <div className="table-toolbar"><RegisterFilters search={search} setSearch={setSearch} sort={sort} setSort={setSort} placeholder="Search caller, date, time, issue…" sortOptions={[{value:'newest',label:'Newest first'},{value:'oldest',label:'Oldest first'}]}/></div>
+  {(readOnly||section==='records')&&<div className="panel table-panel data-table">
+   <div className="table-toolbar"><RegisterFilters search={search} setSearch={setSearch} sort={sort} setSort={setSort} placeholder="Search caller, contact, item, model, issue…" sortOptions={[{value:'newest',label:'Newest first'},{value:'oldest',label:'Oldest first'}]}/></div>
    {loading?<div className="empty">Loading calls…</div>:sortedCalls.length===0?<Empty text={viewCalls.length?'No matching calls.':`No ${isArchive?'archived':'pending'} calls yet.`}/>:
-    <div className="table-scroll"><table className="calls-table"><thead><tr><th>Caller name</th><th>Date recorded</th><th>Time</th><th>Issue to be sorted</th><th>Status</th><th>Registered by</th><th>Updated by</th>{!readOnly&&<th>Actions</th>}</tr></thead><tbody>
-     {sortedCalls.map(call=><tr key={call.id}><td><strong>{call.callerName}</strong></td><td>{fmt(call.recordedDate)}</td><td>{call.recordedTime}</td><td>{call.issue}</td><td>{statusBadge(call)}</td><td>{call.createdBy||'—'}</td><td>{call.updatedBy||'—'}</td>{!readOnly&&<td><div className="action-buttons">{call.status!=='Sorted'&&<button className="icon-btn" title="Mark call as sorted" onClick={()=>onSave({...call,status:'Sorted'},call.id)}><Check size={16}/></button>}<button className="icon-btn" title="Edit call" onClick={()=>edit(call)}><Settings size={16}/></button><button className="icon-btn danger" title="Delete call" onClick={()=>onDelete(call.id)}><Trash2 size={16}/></button></div></td>}</tr>)}
+    <div className="table-scroll"><table className="calls-table"><thead><tr><th>Caller name</th><th>Contact</th><th>Date recorded</th><th>Time</th><th>Item</th><th>Model</th><th>Issue to be sorted</th><th>Status</th><th>Registered by</th><th>Updated by</th>{!readOnly&&<th>Actions</th>}</tr></thead><tbody>
+     {sortedCalls.map(call=><tr key={call.id}><td><strong>{call.callerName}</strong></td><td>{call.contact||'—'}</td><td>{fmt(call.recordedDate)}</td><td>{call.recordedTime}</td><td>{call.hasItem?call.itemType||'—':'—'}</td><td>{call.hasItem?call.model||'—':'—'}</td><td>{call.issue}</td><td>{statusBadge(call)}</td><td>{call.createdBy||'—'}</td><td>{call.updatedBy||'—'}</td>{!readOnly&&<td><div className="action-buttons">{call.status!=='Sorted'&&<button className="icon-btn" title="Mark call as sorted" onClick={()=>onSave({...call,status:'Sorted'},call.id)}><Check size={16}/></button>}<button className="icon-btn" title="Edit call" onClick={()=>edit(call)}><Settings size={16}/></button><button className="icon-btn danger" title="Delete call" onClick={()=>onDelete(call.id)}><Trash2 size={16}/></button></div></td>}</tr>)}
     </tbody></table></div>}
    <div className="table-foot">Showing {sortedCalls.length} of {viewCalls.length} calls</div>
-  </div>
+  </div>}
  </div>
 }
 
