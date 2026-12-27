@@ -1,5 +1,6 @@
+import { APPLIANCE_STATUSES } from './applianceUtils';
+
 const jobStatuses = ['Pending', 'Ready', 'Waiting-Spare', 'Collected', 'Replaced with new'];
-const applianceStatuses = ['Pending', 'Ready', 'Waiting-Spare'];
 const textField = (key, label, required = false, type = 'text') => ({ key, label, required, type });
 const selectField = (key, label, options, required = false) => ({ key, label, required, type: 'select', options });
 
@@ -40,7 +41,7 @@ export const BULK_RECORD_CONFIGS = {
  },
  appliance: {
   label: 'Home appliances',
-  defaults: { status: 'Pending', technician: '', purchaseDate: '' },
+  defaults: { status: 'Pending booking', technician: '', workDate: '', purchaseDate: '' },
   fields: [
    textField('date', 'Date *', true, 'date'),
    textField('item', 'Item *', true),
@@ -49,8 +50,9 @@ export const BULK_RECORD_CONFIGS = {
    textField('contact', 'Contact *', true),
    textField('location', 'Location *', true),
    textField('issue', 'Issue *', true),
-   selectField('status', 'Status *', applianceStatuses, true),
+   selectField('status', 'Status *', APPLIANCE_STATUSES, true),
    textField('technician', 'Technician'),
+   textField('workDate', 'Scheduled work date', false, 'date'),
    textField('purchaseDate', 'Date of purchase', false, 'date'),
   ],
  },

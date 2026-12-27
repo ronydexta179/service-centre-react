@@ -1,3 +1,5 @@
+import { applianceStatus } from './applianceUtils.js';
+
 export function reportDateInRange(date, range) {
  if (!date) return !range.start && !range.end;
  return (!range.start || date >= range.start) &&
@@ -25,7 +27,7 @@ export function summarizeGroups(values, labels = []) {
 export function reportBreakdown(category, rows, applianceStatuses) {
  switch (category) {
   case 'homeAppliances':
-   return summarizeGroups(rows.map(entry => entry.status || 'Pending'), applianceStatuses);
+   return summarizeGroups(rows.map(applianceStatus), applianceStatuses);
   case 'finance':
    return summarizeGroups(rows.map(invoice => invoice.paymentStatus === 'Already Paid' ? 'Already Paid' : 'Pending Payment'), ['Already Paid', 'Pending Payment']);
   case 'deliveryNotes':

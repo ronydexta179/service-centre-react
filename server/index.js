@@ -14,6 +14,7 @@ import jwt from 'jsonwebtoken';
 import { exportGoogleSheetsReport, sheetsExportErrorMessage } from './googleSheetsReport.js';
 import { StoreRepair, StoreRepairCategory } from './storeRepair.js';
 import { CallRecord } from './callRecord.js';
+import { ApplianceTechnician, HomeAppliance, validateApplianceBooking } from './homeAppliance.js';
 import { createNumberedRecord, updateNumberedRecord } from './serviceRecordNumbers.js';
 
 dotenv.config({ path: new URL('.env', import.meta.url) });
@@ -136,30 +137,6 @@ const pettyCashFundLoadSchema = new mongoose.Schema({
 }, { timestamps: true, versionKey: false });
 
 const PettyCashFundLoad = mongoose.model('PettyCashFundLoad', pettyCashFundLoadSchema);
-
-const homeApplianceSchema = new mongoose.Schema({
-  date: { type: String, required: true, match: /^\d{4}-\d{2}-\d{2}$/ },
-  item: { type: String, required: true, trim: true },
-  model: { type: String, required: true, trim: true },
-  name: { type: String, required: true, trim: true },
-  contact: { type: String, required: true, trim: true },
-  location: { type: String, required: true, trim: true },
-  issue: { type: String, required: true, trim: true },
-  status: { type: String, enum: ['Pending', 'Ready', 'Waiting-Spare'], default: 'Pending' },
-  technician: { type: String, default: '', trim: true },
-  purchaseDate: {
-    type: String,
-    default: '',
-    validate: {
-      validator: (value) => !value || /^\d{4}-\d{2}-\d{2}$/.test(value),
-      message: 'Date of purchase must use YYYY-MM-DD format.',
-    },
-  },
-  createdBy: { type: String, default: '', trim: true },
-  updatedBy: { type: String, default: '', trim: true },
-}, { timestamps: true, versionKey: false });
-
-const HomeAppliance = mongoose.model('HomeAppliance', homeApplianceSchema);
 
 const acSurveySchema = new mongoose.Schema({
   clientName: { type: String, required: true, trim: true, maxlength: 120 },
@@ -549,7 +526,7 @@ app.delete('/api/records/:id', route(async (req, res) => {
   res.status(204).end();
 }));
 
-function registerCrudRoutes(path, Model, fields, eventName, resourceName, { updateResource, deleteGuard }) {
+function registerCrudRoutes(path, Model, fields, eventName, resourceName, { createResource, updateResource, deleteGuard }) {
   const serializeResource = (resource) => {
     const { _id, ...data } = typeof resource.toObject === 'function' ? resource.toObject() : resource;
     return { ...data, id: _id.toString() };
@@ -562,11 +539,12 @@ function registerCrudRoutes(path, Model, fields, eventName, resourceName, { upda
 
   app.post(path, route(async (req, res) => {
     const actor = usernameFor(req.user);
-    const resource = await Model.create({
+    const data = {
       ...requestFields(req.body, fields),
       createdBy: actor,
       updatedBy: actor,
-    });
+    };
+    const resource = createResource ? await createResource(data, req.user) : await Model.create(data);
     io.emit(eventName);
     res.status(201).json(serializeResource(resource));
   }));
@@ -673,7 +651,40 @@ registerCrudRoutes('/api/petty-cash/loads', PettyCashFundLoad, ['date', 'time', 
   updateResource: auditPettyCashEdits(PettyCashFundLoad),
   deleteGuard: pettyCashFundLoadDeleteGuard,
 });
-registerCrudRoutes('/api/appliances', HomeAppliance, ['date', 'item', 'model', 'name', 'contact', 'location', 'issue', 'status', 'technician', 'purchaseDate'], 'appliances:changed', 'Home appliance', {});
+app.get('/api/appliance-technicians', route(async (_req, res) => {
+  const technicians = await ApplianceTechnician.find().sort({ name: 1 }).lean();
+  res.json(technicians.map(({ _id, ...technician }) => ({ ...technician, id: _id.toString() })));
+}));
+app.post('/api/appliance-technicians', route(async (req, res) => {
+  const name = typeof req.body.name === 'string' ? req.body.name.trim() : '';
+  const contact = typeof req.body.contact === 'string' ? req.body.contact.trim() : '';
+  if (!name) return res.status(400).json({ error: 'Technician name is required.' });
+  let technician;
+  try {
+    technician = await ApplianceTechnician.create({ name, normalizedName: name.toLowerCase(), contact });
+  } catch (error) {
+    if (error.code === 11000) return res.status(409).json({ error: 'A technician with this name already exists.' });
+    throw error;
+  }
+  io.emit('appliance-technicians:changed');
+  const { _id, ...data } = technician.toObject();
+  res.status(201).json({ ...data, id: _id.toString() });
+}));
+const validateBooking = record => validateApplianceBooking(record, normalizedName => ApplianceTechnician.findOne({ normalizedName }));
+registerCrudRoutes('/api/appliances', HomeAppliance, ['date', 'item', 'model', 'name', 'contact', 'location', 'issue', 'status', 'technician', 'workDate', 'purchaseDate'], 'appliances:changed', 'Home appliance', {
+  createResource: async data => {
+    const record = new HomeAppliance(data);
+    await validateBooking(record);
+    return record.save();
+  },
+  updateResource: async (id, changes) => {
+    const record = await HomeAppliance.findById(id);
+    if (!record) return null;
+    record.set(changes);
+    await validateBooking(record);
+    return record.save();
+  },
+});
 registerCrudRoutes('/api/calls', CallRecord, ['callerName', 'contact', 'recordedDate', 'recordedTime', 'hasItem', 'itemType', 'model', 'issue', 'status'], 'calls:changed', 'Call', {});
 registerCrudRoutes('/api/ac-surveys', AcSurvey, ['clientName', 'clientContact', 'clientEmail', 'siteLocation', 'surveyDate', 'surveyTime', 'visitDate', 'visitTime', 'acType', 'capacity', 'units', 'surveyNotes', 'requirements', 'status'], 'ac-surveys:changed', 'AC survey', {});
 registerCrudRoutes('/api/receive-notes', ReceiveNote, ['location', 'fromWhere', 'toWhere', 'deliveryDate', 'item', 'model', 'serial', 'items'], 'receive-notes:changed', 'Delivery note', {});
@@ -828,6 +839,7 @@ async function start() {
   await mongoose.connect(process.env.MONGODB_URI, {
     serverSelectionTimeoutMS: Number(process.env.MONGODB_SERVER_SELECTION_TIMEOUT_MS || 10000),
   });
+  await ApplianceTechnician.init();
   const topology = await mongoose.connection.db.admin().command({ hello: 1 });
   if ((!topology.setName && topology.msg !== 'isdbgrid') || !topology.logicalSessionTimeoutMinutes) {
     throw new Error('Service record saves require a MongoDB replica set or Atlas cluster with transaction support.');

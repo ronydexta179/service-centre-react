@@ -45,8 +45,8 @@ test('group summaries use the filtered record count and retain empty categories'
 });
 
 test('each report groups its own records, including legacy missing values', () => {
- assert.deepEqual(reportBreakdown('homeAppliances', [{status:'Ready'}, {}], ['Pending','Ready','Waiting-Spare']), [
-  {label:'Pending',count:1,share:'50.0'}, {label:'Ready',count:1,share:'50.0'}, {label:'Waiting-Spare',count:0,share:'0.0'},
+ assert.deepEqual(reportBreakdown('homeAppliances', [{status:'Ready'}, {}], ['Pending booking','Booked','In progress','Job completed']), [
+  {label:'Pending booking',count:1,share:'50.0'}, {label:'Booked',count:0,share:'0.0'}, {label:'In progress',count:0,share:'0.0'}, {label:'Job completed',count:1,share:'50.0'},
  ]);
  assert.deepEqual(reportBreakdown('finance', [{paymentStatus:'Already Paid',total:9999}, {total:1}]), [
   {label:'Already Paid',count:1,share:'50.0'}, {label:'Pending Payment',count:1,share:'50.0'},

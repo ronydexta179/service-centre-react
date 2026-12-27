@@ -6,6 +6,7 @@ import { auth, firebaseConfigured } from './firebase';
 import { apiRequest, clearSession, connectRealtime, createSession } from './api';
 import { BULK_RECORD_CONFIGS } from './bulkRecordConfig';
 import { formatDate, localDateInputValue, subscribeToMinuteClock } from './dateUtils';
+import { APPLIANCE_STATUSES, applianceAssignmentWarning, applianceStatus, technicianKey, workingWeek } from './applianceUtils';
 import { reportBreakdown, reportCsvRows, reportDateInRange, reportSheetRows, wardMovementShares } from './reportUtils';
 import { decodeSerial, isTvItem, readModelFromFrame, scanLabel } from './labelOcr';
 import { showSelectedTabBadge } from './tabBadge';
@@ -27,7 +28,6 @@ function BulkRecordTools(props) {
 }
 
 const STATUSES = ['Pending', 'Ready', 'Waiting-Spare', 'Collected', 'Replaced with new'];
-const APPLIANCE_STATUSES = ['Pending', 'Ready', 'Waiting-Spare'];
 const READY_TYPES = ['Pending Collection', 'Collected'];
 const nav = [
   { id:'dashboard', label:'Dashboard', icon:LayoutDashboard },
@@ -187,6 +187,7 @@ function App(){
  const [pettyCashEntries,setPettyCashEntries]=useState([]);
  const [pettyCashFundLoads,setPettyCashFundLoads]=useState([]);
  const [appliances,setAppliances]=useState([]);
+ const [applianceTechnicians,setApplianceTechnicians]=useState([]);
  const [storeRepairs,setStoreRepairs]=useState([]);
  const [receiveNotes,setReceiveNotes]=useState([]);
  const [calls,setCalls]=useState([]);
@@ -259,7 +260,7 @@ function App(){
   return()=>{document.body.style.overflow=previousOverflow;};
  },[mobileNav]);
  useEffect(()=>{
-  if(!user){setRecords([]);setItemTypes([]);setDeliveryLocations([]);deletingRecordIdsRef.current=new Set();setDeletingRecordIds(new Set());setPettyCashEntries([]);setPettyCashFundLoads([]);setAppliances([]);setStoreRepairs([]);setReceiveNotes([]);setCalls([]);setAcSurveys([]);setInvoices([]);setPettyCashLoading(false);setPettyCashFundLoadsLoading(false);setAppliancesLoading(false);setStoreRepairsLoading(false);setReceiveNotesLoading(false);setCallsLoading(false);setAcSurveysLoading(false);setInvoicesLoading(false);setLoading(false);return;}
+  if(!user){setRecords([]);setItemTypes([]);setDeliveryLocations([]);deletingRecordIdsRef.current=new Set();setDeletingRecordIds(new Set());setPettyCashEntries([]);setPettyCashFundLoads([]);setAppliances([]);setApplianceTechnicians([]);setStoreRepairs([]);setReceiveNotes([]);setCalls([]);setAcSurveys([]);setInvoices([]);setPettyCashLoading(false);setPettyCashFundLoadsLoading(false);setAppliancesLoading(false);setStoreRepairsLoading(false);setReceiveNotesLoading(false);setCallsLoading(false);setAcSurveysLoading(false);setInvoicesLoading(false);setLoading(false);return;}
   let active=true;
   let socket;
   let initializing=true;
@@ -307,6 +308,7 @@ function App(){
   const loadPettyCash=loadResource('/api/petty-cash',setPettyCashEntries,setPettyCashLoading,'petty cash entries');
   const loadPettyCashFundLoads=loadResource('/api/petty-cash/loads',setPettyCashFundLoads,setPettyCashFundLoadsLoading,'petty cash fund loads');
   const loadAppliances=loadResource('/api/appliances',setAppliances,setAppliancesLoading,'home appliances');
+  const loadApplianceTechnicians=loadResource('/api/appliance-technicians',setApplianceTechnicians,()=>{},'appliance technicians');
   const loadStoreRepairs=loadResource('/api/store-repairs',setStoreRepairs,setStoreRepairsLoading,'store repair items');
   const loadReceiveNotes=loadResource('/api/receive-notes',setReceiveNotes,setReceiveNotesLoading,'delivery notes');
   const loadDeliveryLocations=loadResource('/api/delivery-locations',setDeliveryLocations,()=>{},'delivery locations');
@@ -320,6 +322,7 @@ function App(){
    loadPettyCash();
    loadPettyCashFundLoads();
    loadAppliances();
+   loadApplianceTechnicians();
    loadStoreRepairs();
    loadReceiveNotes();
    loadDeliveryLocations();
@@ -336,6 +339,7 @@ function App(){
    loadPettyCash(),
    loadPettyCashFundLoads(),
    loadAppliances(),
+   loadApplianceTechnicians(),
    loadStoreRepairs(),
    loadReceiveNotes(),
    loadDeliveryLocations(),
@@ -379,6 +383,7 @@ function App(){
    socket.on('store-repair-categories:changed',loadStoreCategories);
    socket.on('petty-cash:changed',()=>{loadPettyCash();loadPettyCashFundLoads();});
    socket.on('appliances:changed',loadAppliances);
+   socket.on('appliance-technicians:changed',loadApplianceTechnicians);
    socket.on('store-repairs:changed',loadStoreRepairs);
    socket.on('receive-notes:changed',loadReceiveNotes);
    socket.on('delivery-locations:changed',loadDeliveryLocations);
@@ -500,6 +505,7 @@ function App(){
    if(path==='/api/petty-cash')updateEntries(setPettyCashEntries);
    if(path==='/api/petty-cash/loads')updateEntries(setPettyCashFundLoads);
    if(path==='/api/appliances')updateEntries(setAppliances);
+   if(path==='/api/appliance-technicians')updateEntries(setApplianceTechnicians);
    if(path==='/api/store-repairs')updateEntries(setStoreRepairs);
    if(path==='/api/receive-notes')updateEntries(setReceiveNotes);
    if(path==='/api/calls')updateEntries(setCalls);
@@ -576,7 +582,7 @@ function App(){
     {page==='records'&&<AllRecordsPage serviceRecords={records} serviceRecordCount={records.length} deletingRecordIds={deletingRecordIds} pettyCashEntries={pettyCashEntries} pettyCashFundLoads={pettyCashFundLoads} appliances={appliances} receiveNotes={receiveNotes} calls={calls} pettyCashLoading={pettyCashLoading} pettyCashFundLoadsLoading={pettyCashFundLoadsLoading} appliancesLoading={appliancesLoading} receiveNotesLoading={receiveNotesLoading} callsLoading={callsLoading} search={search} setSearch={setSearch} recordType={recordType} setRecordType={setRecordType} loading={loading} onEdit={record=>setEditing(record)} onDelete={removeRecord} onBulkSaveRecord={bulkSaveRecord} onBulkSaveAppliance={(data,id)=>bulkSaveResource('/api/appliances',data,id)} onBulkSaveDeliveryNote={(data,id)=>bulkSaveResource('/api/receive-notes',data,id)}/>}
     {page==='finance'&&<FinancePage entries={pettyCashEntries} fundLoads={pettyCashFundLoads} pettyCashLoading={pettyCashLoading} fundLoadsLoading={pettyCashFundLoadsLoading} invoices={invoices} invoicesLoading={invoicesLoading} onSaveEntry={(entry,id)=>saveResource('/api/petty-cash','Petty cash entry',entry,id)} onDeleteEntry={removeVerifiedPettyCashResource} onCreateDeleteChallenge={createPettyCashDeleteChallenge} onLoadFunds={(data,id)=>saveResource('/api/petty-cash/loads','Petty cash fund load',data,id)} onSaveInvoice={saveInvoice} onUpdateInvoicePayment={updateInvoicePayment}/>}
     {page==='acTeam'&&<ACTeamPage surveys={acSurveys} loading={acSurveysLoading} invoices={invoices} invoicesLoading={invoicesLoading} onSaveSurvey={(survey,id)=>saveResource('/api/ac-surveys','AC survey',survey,id)} onDeleteSurvey={id=>removeResource('/api/ac-surveys','AC survey',id)} onSaveInvoice={saveInvoice} onUpdateInvoicePayment={updateInvoicePayment}/>}
-    {page==='appliances'&&<AppliancesPage entries={appliances} itemTypes={itemTypes} onCreateItemType={createItemType} onDeleteItemType={deleteItemType} loading={appliancesLoading} onSave={(entry,id)=>saveResource('/api/appliances','Home appliance entry',entry,id)} onDelete={id=>removeResource('/api/appliances','Home appliance entry',id)} onBulkSave={(data,id)=>bulkSaveResource('/api/appliances',data,id)}/>}
+    {page==='appliances'&&<AppliancesPage entries={appliances} technicians={applianceTechnicians} itemTypes={itemTypes} onCreateItemType={createItemType} onDeleteItemType={deleteItemType} loading={appliancesLoading} onSave={(entry,id)=>saveResource('/api/appliances','Home appliance entry',entry,id)} onAddTechnician={data=>saveResource('/api/appliance-technicians','Technician',data)} onDelete={id=>removeResource('/api/appliances','Home appliance entry',id)} onBulkSave={(data,id)=>bulkSaveResource('/api/appliances',data,id)}/>}
     {page==='storeRepairs'&&<StoreRepairsPage entries={storeRepairs} categories={storeCategories} onCreateCategory={createStoreCategory} onDeleteCategory={deleteStoreCategory} loading={storeRepairsLoading} onExit={()=>setPage('dashboard')} onSave={(entry,id)=>saveResource('/api/store-repairs','Store repair item',entry,id)} onDelete={id=>removeResource('/api/store-repairs','Store repair item',id)} onBulkSave={(data,id)=>bulkSaveResource('/api/store-repairs',data,id)}/>}
     {page==='receiveNotes'&&<DeliveryNotesPage entries={receiveNotes} itemTypes={itemTypes} deliveryLocations={deliveryLocations} onCreateItemType={createItemType} onDeleteItemType={deleteItemType} onCreateDeliveryLocation={createDeliveryLocation} onDeleteDeliveryLocation={deleteDeliveryLocation} loading={receiveNotesLoading} onSave={(note,id)=>saveResource('/api/receive-notes','Delivery note',note,id)} onDelete={id=>removeResource('/api/receive-notes','Delivery note',id)} onBulkSave={(data,id)=>bulkSaveResource('/api/receive-notes',data,id)}/>}
     {page==='pendingCalls'&&<CallsPage calls={calls} loading={callsLoading} view="pending" onSave={(call,id)=>saveResource('/api/calls','Call',call,id)} onDelete={id=>removeResource('/api/calls','Call',id)}/>}
@@ -1477,18 +1483,29 @@ function PettyCashPage({entries,fundLoads=[],loading,fundLoadsLoading=false,onSa
  </div>
 }
 
-function AppliancesPage({entries,itemTypes,onCreateItemType,onDeleteItemType,loading,onSave,onDelete,onBulkSave,readOnly=false}){
- const emptyForm=()=>({date:today(),item:'',model:'',name:'',contact:'',location:'',issue:'',status:'Pending',technician:'',purchaseDate:''});
+function AppliancesPage({entries,technicians=[],itemTypes,onCreateItemType,onDeleteItemType,loading,onSave,onAddTechnician,onDelete,onBulkSave,readOnly=false}){
+ const emptyForm=()=>({date:today(),item:'',model:'',name:'',contact:'',location:'',issue:'',status:'Pending booking',technician:'',workDate:'',purchaseDate:''});
  const [form,setForm]=useState(emptyForm);
+ const [screen,setScreen]=useState('overview');
+ const [technicianForm,setTechnicianForm]=useState({name:'',contact:''});
+ const [workDay,setWorkDay]=useState(()=>localDateInputValue(workingWeek(new Date())[new Date().getDay()===0?0:new Date().getDay()-1]));
  const [editingId,setEditingId]=useState(null);
  const [busy,setBusy]=useState(false);
  const [search,setSearch]=useState('');
  const [sort,setSort]=useState('newest');
+ const [dispatchDate,setDispatchDate]=useState('');
  const term=search.trim().toLowerCase();
- const visibleEntries=entries.filter(entry=>!term||[entry.date,entry.item,entry.model,entry.name,entry.contact,entry.location,entry.issue,entry.status||'Pending',entry.technician,entry.purchaseDate].some(value=>String(value??'').toLowerCase().includes(term)));
- const sortedEntries=[...visibleEntries].sort((a,b)=>sort==='oldest'?String(a.date).localeCompare(String(b.date)):String(b.date).localeCompare(String(a.date)));
+ const selectedEntries=readOnly||screen==='records'?entries:screen==='pending'?entries.filter(entry=>!String(entry.technician||'').trim()):entries.filter(entry=>String(entry.technician||'').trim()&&(!dispatchDate||entry.workDate===dispatchDate));
+ const visibleEntries=selectedEntries.filter(entry=>!term||[entry.date,entry.item,entry.model,entry.name,entry.contact,entry.location,entry.issue,applianceStatus(entry),entry.technician,entry.workDate,entry.purchaseDate].some(value=>String(value??'').toLowerCase().includes(term)));
+ const sortDate=entry=>screen==='dispatch'&&!readOnly?entry.workDate||'':entry.date||'';
+ const sortedEntries=[...visibleEntries].sort((a,b)=>sort==='oldest'?sortDate(a).localeCompare(sortDate(b)):sortDate(b).localeCompare(sortDate(a)));
+ const assigned=entries.filter(entry=>String(entry.technician||'').trim());
+ const unassigned=entries.filter(entry=>!String(entry.technician||'').trim());
+ const warnings=assigned.filter(entry=>applianceAssignmentWarning(entry,technicians));
+ const week=workingWeek(new Date(`${workDay}T12:00:00`));
  const reset=()=>{setForm(emptyForm());setEditingId(null);};
  const change=(field,value)=>setForm(current=>({...current,[field]:value}));
+ const changeTechnician=value=>setForm(current=>({...current,technician:value,workDate:value?current.workDate:'',status:value?(current.status==='In progress'||current.status==='Job completed'?current.status:'Booked'):'Pending booking'}));
  const submit=async(event)=>{
   event.preventDefault();
   setBusy(true);
@@ -1496,10 +1513,20 @@ function AppliancesPage({entries,itemTypes,onCreateItemType,onDeleteItemType,loa
   if(saved)reset();
   setBusy(false);
  };
+ const addTechnician=async(event)=>{
+  event.preventDefault();
+  setBusy(true);
+  const saved=await onAddTechnician({name:technicianForm.name.trim(),contact:technicianForm.contact.trim()});
+  if(saved)setTechnicianForm({name:'',contact:''});
+  setBusy(false);
+ };
  const edit=entry=>{
   setEditingId(entry.id);
-  setForm({date:entry.date,item:entry.item,model:entry.model,name:entry.name,contact:entry.contact,location:entry.location,issue:entry.issue,status:entry.status||'Pending',technician:entry.technician||'',purchaseDate:entry.purchaseDate||''});
+  const matchingTechnician=technicians.find(technician=>technicianKey(technician.name)===technicianKey(entry.technician));
+  setForm({date:entry.date,item:entry.item,model:entry.model,name:entry.name,contact:entry.contact,location:entry.location,issue:entry.issue,status:applianceStatus(entry),technician:matchingTechnician?.name||entry.technician||'',workDate:entry.workDate||'',purchaseDate:entry.purchaseDate||''});
  };
+ const technicianExists=technicians.some(technician=>technicianKey(technician.name)===technicianKey(form.technician));
+ const moveWeek=amount=>{const day=new Date(`${workDay}T12:00:00`);day.setDate(day.getDate()+amount*7);setWorkDay(localDateInputValue(day));};
  const formElement=<form className="panel data-form" onSubmit={submit}>
   <div className="data-form-grid">
    <Field label="Date *"><input type="date" required value={form.date} onChange={event=>change('date',event.target.value)}/></Field>
@@ -1510,24 +1537,43 @@ function AppliancesPage({entries,itemTypes,onCreateItemType,onDeleteItemType,loa
    <Field label="Contact *"><input required value={form.contact} onChange={event=>change('contact',event.target.value)} placeholder="Phone number"/></Field>
    <Field label="Location *"><input required value={form.location} onChange={event=>change('location',event.target.value)} placeholder="Customer location"/></Field>
    <Field label="Issue *" wide><textarea required rows="3" value={form.issue} onChange={event=>change('issue',event.target.value)} placeholder="Describe the issue…"/></Field>
-   <Field label="Work status *"><select required value={form.status} onChange={event=>change('status',event.target.value)}>{APPLIANCE_STATUSES.map(status=><option key={status} value={status}>{status==='Waiting-Spare'?'Waiting for spares':status}</option>)}</select></Field>
-   <Field label="Technician"><input value={form.technician} onChange={event=>change('technician',event.target.value)} placeholder="Optional"/></Field>
+   <Field label="Technician"><select value={form.technician} onChange={event=>changeTechnician(event.target.value)}><option value="">Not assigned</option>{form.technician&&!technicianExists&&<option value={form.technician}>{form.technician} (not registered)</option>}{technicians.map(technician=><option key={technician.id} value={technician.name}>{technician.name}</option>)}</select></Field>
+   {form.technician&&<Field label="Scheduled work date *"><input type="date" required value={form.workDate} onChange={event=>change('workDate',event.target.value)}/></Field>}
+   {editingId&&<Field label="Work status *"><select required value={form.status} onChange={event=>change('status',event.target.value)}>{APPLIANCE_STATUSES.filter(status=>form.technician?status!=='Pending booking':status!=='Booked').map(status=><option key={status} value={status}>{status}</option>)}</select></Field>}
    <Field label="Date of purchase"><input type="date" value={form.purchaseDate} onChange={event=>change('purchaseDate',event.target.value)}/></Field>
   </div>
-  <div className="form-actions"><span className="muted tiny">Technician and date of purchase are optional.</span><div className="data-form-actions">{editingId&&<button className="secondary" type="button" onClick={reset}>Cancel</button>}<button className="primary" disabled={busy}>{busy?'Saving…':editingId?'Save changes':'Add appliance'}</button></div></div>
+  {form.technician&&!technicianExists&&<p className="error" role="alert">This technician is not registered. Add the technician or choose a registered technician before saving.</p>}
+  <div className="form-actions"><span className="muted tiny">A technician is optional; assigning one requires a work date.</span><div className="data-form-actions">{editingId&&<button className="secondary" type="button" onClick={reset}>Cancel</button>}<button className="primary" disabled={busy}>{busy?'Saving…':editingId?'Save changes':'Add appliance'}</button></div></div>
  </form>;
+ const screenTitle={overview:'Home appliances',register:'Register a home appliance',technician:'Add technician',dispatch:'Dispatch',pending:'Pending jobs',records:'Appliance records'}[screen];
  return <div className="data-register">
-  <div className="page-intro"><div><p className="eyebrow">CUSTOMER SERVICE REGISTER</p><h1>Home appliances</h1><p className="muted">{entries.length} appliance records</p></div></div>
-  {onBulkSave&&<BulkRecordTools config={BULK_RECORD_CONFIGS.appliance} records={entries} onSave={onBulkSave}/>}
-  {!readOnly&&(editingId?<Overlay title="Edit home appliance" onClose={reset}>{formElement}</Overlay>:formElement)}
-  <div className="panel table-panel data-table">
-   <div className="table-toolbar">{readOnly?<RegisterFilters search={search} setSearch={setSearch} sort={sort} setSort={setSort} placeholder="Search appliance, customer, issue…" sortOptions={[{value:'newest',label:'Newest first'},{value:'oldest',label:'Oldest first'}]}/>:<><strong>Appliance records</strong><span className="muted">{entries.length} records</span></>}</div>
-   {loading?<div className="empty">Loading appliance records…</div>:sortedEntries.length===0?<Empty text={entries.length?'No matching appliance records.':'No home appliance records yet.'}/>:
-    <div className="table-scroll"><table className="appliance-table"><thead><tr><th>Date</th><th>Item</th><th>Model</th><th>Name</th><th>Contact</th><th>Location</th><th>Issue</th><th>Work status</th><th>Technician</th><th>Date of purchase</th><th>Registered by</th><th>Updated by</th>{!readOnly&&<th>Actions</th>}</tr></thead><tbody>
-     {sortedEntries.map(entry=><tr key={entry.id}><td>{fmt(entry.date)}</td><td>{entry.item}</td><td><strong>{entry.model}</strong></td><td>{entry.name}</td><td>{entry.contact}</td><td>{entry.location}</td><td className="issue-cell" title={entry.issue}>{entry.issue}</td><td><StatusBadge status={entry.status||'Pending'}/></td><td>{entry.technician||'Unassigned'}</td><td>{fmt(entry.purchaseDate)}</td><td>{entry.createdBy||'—'}</td><td>{entry.updatedBy||'—'}</td>{!readOnly&&<td><div className="action-buttons"><button className="icon-btn" title="Edit appliance record" onClick={()=>edit(entry)}><Settings size={16}/></button><button className="icon-btn danger" title="Delete appliance record" onClick={()=>onDelete(entry.id)}><Trash2 size={16}/></button></div></td>}</tr>)}
+  <div className="page-intro"><div><p className="eyebrow">CUSTOMER SERVICE REGISTER</p><h1>{readOnly?'Home appliances':screenTitle}</h1><p className="muted">{entries.length} appliance records</p></div>{!readOnly&&screen!=='overview'&&<button type="button" className="secondary" onClick={()=>{reset();setScreen('overview');}}>Back to overview</button>}</div>
+  {!readOnly&&screen==='overview'&&<>
+   <div className="appliance-actions">
+    {[['register','Register a home appliance'],['technician','Add technician'],['dispatch','View dispatch'],['pending','Check pending jobs'],['records','Records']].map(([value,label])=><button type="button" key={value} className="secondary" onClick={()=>{setSearch('');setScreen(value);}}>{label}</button>)}
+   </div>
+   {loading?<div className="empty">Loading appliance records…</div>:<>
+    <div className="stats-grid appliance-stats"><Stat title="Technicians" value={technicians.length} note="Registered technicians" icon={Wrench} tone="navy"/><Stat title="Assigned jobs" value={assigned.length} note="Linked to a technician" icon={ClipboardList} tone="green"/><Stat title="Pending booking" value={unassigned.length} note="Not assigned" icon={Clock3} tone="amber"/><Stat title="Assignments needing attention" value={warnings.length} note="Missing technician or date" icon={Bell} tone="purple"/></div>
+    {warnings.length>0&&<div className="error appliance-warning" role="alert">{warnings.length} assignment(s) need attention. Open dispatch to register or correct the technician and set a work date.</div>}
+    <div className="appliance-overview-grid">
+     <section className="panel appliance-overview-panel"><h2>Technicians and jobs</h2>{technicians.length===0?<p className="muted">No technicians registered yet.</p>:technicians.map(technician=>{const jobs=assigned.filter(entry=>technicianKey(entry.technician)===technicianKey(technician.name));return <div className="appliance-preview-group" key={technician.id}><strong>{technician.name}</strong><span className="muted">{jobs.length} assigned job(s){technician.contact?` · ${technician.contact}`:''}</span>{jobs.map(job=><div className="appliance-preview-row" key={job.id}>{job.name} · {job.item} {job.model} · {job.workDate?fmt(job.workDate):'Work date needed'}</div>)}</div>;})}</section>
+     <section className="panel appliance-overview-panel"><h2>Assigned jobs</h2>{assigned.length===0?<p className="muted">No assigned jobs yet.</p>:assigned.slice(0,5).map(job=><div className="appliance-preview-row" key={job.id}><strong>{job.name}</strong> · {job.item} {job.model}<span className="muted">{job.technician} · {job.workDate?fmt(job.workDate):'Work date needed'} · {applianceStatus(job)}</span></div>)}<button type="button" className="text-action" onClick={()=>setScreen('dispatch')}>View dispatch</button></section>
+     <section className="panel appliance-overview-panel"><h2>Day’s work</h2><div className="appliance-day-selector"><button type="button" className="secondary" onClick={()=>moveWeek(-1)} aria-label="Previous working week">‹</button><label className="date-control">Working day<select value={workDay} onChange={event=>setWorkDay(event.target.value)}>{week.map(day=><option key={localDateInputValue(day)} value={localDateInputValue(day)}>{day.toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'short'})}</option>)}</select></label><button type="button" className="secondary" onClick={()=>moveWeek(1)} aria-label="Next working week">›</button></div>{assigned.filter(job=>job.workDate===workDay).length===0?<p className="muted">No jobs scheduled for this day.</p>:assigned.filter(job=>job.workDate===workDay).map(job=><div className="appliance-preview-row" key={job.id}><strong>{job.name}</strong> · {job.item} {job.model}<span className="muted">{job.technician} · {applianceStatus(job)}</span></div>)}</section>
+    </div>
+   </>}
+  </>}
+  {!readOnly&&screen==='technician'&&<form className="panel data-form" onSubmit={addTechnician}><div className="data-form-grid"><Field label="Technician name *"><input required maxLength="120" value={technicianForm.name} onChange={event=>setTechnicianForm(current=>({...current,name:event.target.value}))}/></Field><Field label="Contact"><input type="tel" maxLength="120" value={technicianForm.contact} onChange={event=>setTechnicianForm(current=>({...current,contact:event.target.value}))}/></Field></div><div className="form-actions"><span className="muted tiny">Contact is optional.</span><button className="primary" disabled={busy}>{busy?'Saving…':'Add technician'}</button></div></form>}
+  {!readOnly&&screen==='register'&&!editingId&&formElement}
+  {!readOnly&&editingId&&<Overlay title="Edit home appliance" onClose={reset}>{formElement}</Overlay>}
+  {(readOnly||screen==='records')&&onBulkSave&&<BulkRecordTools config={BULK_RECORD_CONFIGS.appliance} records={entries.map(entry=>({...entry,status:applianceStatus(entry),workDate:entry.workDate||''}))} onSave={onBulkSave}/>}
+  {(readOnly||['records','pending','dispatch'].includes(screen))&&<div className="panel table-panel data-table">
+   <div className="table-toolbar"><RegisterFilters search={search} setSearch={setSearch} sort={sort} setSort={setSort} placeholder="Search appliance, customer, technician, issue…" sortOptions={[{value:'newest',label:'Newest first'},{value:'oldest',label:'Oldest first'}]}/>{!readOnly&&screen==='dispatch'&&<label className="date-control">Work date<input type="date" value={dispatchDate} onChange={event=>setDispatchDate(event.target.value)}/></label>}</div>
+   {loading?<div className="empty">Loading appliance records…</div>:sortedEntries.length===0?<Empty text={selectedEntries.length?'No matching appliance records.':screen==='pending'?'No unassigned jobs.':screen==='dispatch'?'No assigned jobs for this selection.':'No home appliance records yet.'}/>:
+    <div className="table-scroll"><table className="appliance-table"><thead><tr><th>Date</th><th>Item</th><th>Model</th><th>Name</th><th>Contact</th><th>Location</th><th>Issue</th><th>Work status</th><th>Technician</th><th>Work date</th><th>Date of purchase</th><th>Registered by</th><th>Updated by</th>{!readOnly&&<th>Actions</th>}</tr></thead><tbody>
+     {sortedEntries.map(entry=>{const warning=readOnly?'':applianceAssignmentWarning(entry,technicians);return <tr key={entry.id}><td>{fmt(entry.date)}</td><td>{entry.item}</td><td><strong>{entry.model}</strong></td><td>{entry.name}</td><td>{entry.contact}</td><td>{entry.location}</td><td className="issue-cell" title={entry.issue}>{entry.issue}</td><td><span className={`badge ${applianceStatus(entry)==='Job completed'?'ready':'pending'}`}>{applianceStatus(entry)}</span></td><td>{entry.technician||'Unassigned'}{warning&&<span className="appliance-row-warning" role="alert">{warning}</span>}</td><td>{fmt(entry.workDate)}</td><td>{fmt(entry.purchaseDate)}</td><td>{entry.createdBy||'—'}</td><td>{entry.updatedBy||'—'}</td>{!readOnly&&<td><div className="action-buttons"><button className="icon-btn" title={screen==='pending'?'Assign or edit job':'Edit appliance record'} onClick={()=>edit(entry)}><Settings size={16}/></button><button className="icon-btn danger" title="Delete appliance record" onClick={()=>onDelete(entry.id)}><Trash2 size={16}/></button></div></td>}</tr>;})}
     </tbody></table></div>}
-   <div className="table-foot">Showing {sortedEntries.length} of {entries.length} appliance records</div>
-  </div>
+   <div className="table-foot">Showing {sortedEntries.length} of {selectedEntries.length} appliance records</div>
+  </div>}
  </div>
 }
 
@@ -2097,7 +2143,7 @@ function Reports({user,records,appliances,invoices,pettyCashEntries,pettyCashFun
     ['OUT WARD TOTAL','','','','',outWard.length,outShare],
    ]};
   }
-  if(category==='homeAppliances')return {headers:['Date','Item','Model','Name','Contact','Location','Issue','Status'],data:applianceRows.map(entry=>[exportDate(entry.date),entry.item||'Uncategorized',entry.model,entry.name,entry.contact,entry.location,entry.issue,entry.status||'Pending'])};
+  if(category==='homeAppliances')return {headers:['Date','Item','Model','Name','Contact','Location','Issue','Status'],data:applianceRows.map(entry=>[exportDate(entry.date),entry.item||'Uncategorized',entry.model,entry.name,entry.contact,entry.location,entry.issue,applianceStatus(entry)])};
   if(category==='deliveryNotes')return {headers:['Date','Item','Model','Serial','Location'],data:deliveryRows.map(entry=>[exportDate(entry.deliveryDate),entry.item||'Uncategorized',entry.model,entry.serial,entry.location])};
   if(category==='calls')return {headers:['Date','Time','Caller','Issue','Status'],data:callRows.map(call=>[exportDate(call.recordedDate),call.recordedTime,call.callerName,call.issue,call.status==='Sorted'?'Sorted':'Pending'])};
   return {headers:['Date','Category','Details','Amount (KES)'],data:financeRows.map(row=>[exportDate(row.date),row.category,row.details,row.amountCents/100])};
@@ -2227,7 +2273,7 @@ function CallReportTable({records,loading}){
 
 function HomeApplianceReportTable({records,loading}){
  return <div className="panel report-table appliance-report-panel">
-  {loading?<div className="empty">Loading home appliance records…</div>:records.length===0?<Empty text="No home appliance records in this period."/>:<div className="table-scroll"><table className="appliance-report-table"><thead><tr><th>Date</th><th>Item</th><th>Model</th><th>Customer</th><th>Contact</th><th>Location</th><th>Issue</th><th>Status</th></tr></thead><tbody>{records.map(record=><tr key={record.id}><td>{fmt(record.date)}</td><td>{record.item||'Uncategorized'}</td><td>{record.model}</td><td>{record.name}</td><td>{record.contact}</td><td>{record.location}</td><td>{record.issue}</td><td>{record.status||'Pending'}</td></tr>)}</tbody></table></div>}
+  {loading?<div className="empty">Loading home appliance records…</div>:records.length===0?<Empty text="No home appliance records in this period."/>:<div className="table-scroll"><table className="appliance-report-table"><thead><tr><th>Date</th><th>Item</th><th>Model</th><th>Customer</th><th>Contact</th><th>Location</th><th>Issue</th><th>Status</th></tr></thead><tbody>{records.map(record=><tr key={record.id}><td>{fmt(record.date)}</td><td>{record.item||'Uncategorized'}</td><td>{record.model}</td><td>{record.name}</td><td>{record.contact}</td><td>{record.location}</td><td>{record.issue}</td><td>{applianceStatus(record)}</td></tr>)}</tbody></table></div>}
  </div>;
 }
 createRoot(document.getElementById('root')).render(<App/>);
