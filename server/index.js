@@ -659,9 +659,11 @@ app.post('/api/appliance-technicians', route(async (req, res) => {
   const name = typeof req.body.name === 'string' ? req.body.name.trim() : '';
   const contact = typeof req.body.contact === 'string' ? req.body.contact.trim() : '';
   if (!name) return res.status(400).json({ error: 'Technician name is required.' });
+  if (req.body.specialization != null && typeof req.body.specialization !== 'string') return res.status(400).json({ error: 'Specialization must be text.' });
+  const specialization = (req.body.specialization || '').trim();
   let technician;
   try {
-    technician = await ApplianceTechnician.create({ name, normalizedName: name.toLowerCase(), contact });
+    technician = await ApplianceTechnician.create({ name, normalizedName: name.toLowerCase(), contact, specialization });
   } catch (error) {
     if (error.code === 11000) return res.status(409).json({ error: 'A technician with this name already exists.' });
     throw error;

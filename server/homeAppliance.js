@@ -4,6 +4,7 @@ const technicianSchema = new mongoose.Schema({
   name: { type: String, required: true, trim: true, maxlength: 120 },
   normalizedName: { type: String, required: true, trim: true, lowercase: true, unique: true },
   contact: { type: String, default: '', trim: true, maxlength: 120 },
+  specialization: { type: String, default: '', trim: true, maxlength: 120 },
 }, { timestamps: true, versionKey: false });
 
 export const ApplianceTechnician = mongoose.model('ApplianceTechnician', technicianSchema);

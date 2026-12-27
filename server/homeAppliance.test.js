@@ -1,9 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { HomeAppliance, validateApplianceBooking } from './homeAppliance.js';
+import { ApplianceTechnician, HomeAppliance, validateApplianceBooking } from './homeAppliance.js';
 
 const base = {date:'2026-12-27',item:'TV',model:'A',name:'Customer',contact:'0700',location:'Town',issue:'Fault'};
 const find = async name => name === 'jane' ? {name:'Jane'} : null;
+
+test('stores a technician specialization and accepts existing technicians without one', async () => {
+  const technician = new ApplianceTechnician({name:'Jane',normalizedName:'jane',contact:'0700',specialization:'  Refrigerators  '});
+  await technician.validate();
+  assert.equal(technician.toObject().specialization, 'Refrigerators');
+  const legacy = new ApplianceTechnician({name:'Alex',normalizedName:'alex'});
+  await legacy.validate();
+  assert.equal(legacy.specialization, '');
+  technician.specialization = 'x'.repeat(121);
+  await assert.rejects(technician.validate(), /specialization/);
+});
 
 test('books a valid assignment and permits multiple jobs for the same technician and day', async () => {
   for (const name of ['First', 'Second']) {

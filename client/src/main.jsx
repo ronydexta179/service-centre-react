@@ -1487,7 +1487,8 @@ function AppliancesPage({entries,technicians=[],itemTypes,onCreateItemType,onDel
  const emptyForm=()=>({date:today(),item:'',model:'',name:'',contact:'',location:'',issue:'',status:'Pending booking',technician:'',workDate:'',purchaseDate:''});
  const [form,setForm]=useState(emptyForm);
  const [screen,setScreen]=useState('overview');
- const [technicianForm,setTechnicianForm]=useState({name:'',contact:''});
+ const [technicianForm,setTechnicianForm]=useState({name:'',contact:'',specialization:''});
+ const [showTechnicianForm,setShowTechnicianForm]=useState(false);
  const [workDay,setWorkDay]=useState(()=>localDateInputValue(workingWeek(new Date())[new Date().getDay()===0?0:new Date().getDay()-1]));
  const [editingId,setEditingId]=useState(null);
  const [busy,setBusy]=useState(false);
@@ -1506,6 +1507,7 @@ function AppliancesPage({entries,technicians=[],itemTypes,onCreateItemType,onDel
  const reset=()=>{setForm(emptyForm());setEditingId(null);};
  const change=(field,value)=>setForm(current=>({...current,[field]:value}));
  const changeTechnician=value=>setForm(current=>({...current,technician:value,workDate:value?current.workDate:'',status:value?(current.status==='In progress'||current.status==='Job completed'?current.status:'Booked'):'Pending booking'}));
+ const closeTechnicianForm=()=>{setShowTechnicianForm(false);setTechnicianForm({name:'',contact:'',specialization:''});};
  const submit=async(event)=>{
   event.preventDefault();
   setBusy(true);
@@ -1516,8 +1518,8 @@ function AppliancesPage({entries,technicians=[],itemTypes,onCreateItemType,onDel
  const addTechnician=async(event)=>{
   event.preventDefault();
   setBusy(true);
-  const saved=await onAddTechnician({name:technicianForm.name.trim(),contact:technicianForm.contact.trim()});
-  if(saved)setTechnicianForm({name:'',contact:''});
+  const saved=await onAddTechnician({name:technicianForm.name.trim(),contact:technicianForm.contact.trim(),specialization:technicianForm.specialization.trim()});
+  if(saved)closeTechnicianForm();
   setBusy(false);
  };
  const edit=entry=>{
@@ -1545,7 +1547,7 @@ function AppliancesPage({entries,technicians=[],itemTypes,onCreateItemType,onDel
   {form.technician&&!technicianExists&&<p className="error" role="alert">This technician is not registered. Add the technician or choose a registered technician before saving.</p>}
   <div className="form-actions"><span className="muted tiny">A technician is optional; assigning one requires a work date.</span><div className="data-form-actions">{editingId&&<button className="secondary" type="button" onClick={reset}>Cancel</button>}<button className="primary" disabled={busy}>{busy?'Saving…':editingId?'Save changes':'Add appliance'}</button></div></div>
  </form>;
- const screenTitle={overview:'Home appliances',register:'Register a home appliance',technician:'Add technician',dispatch:'Dispatch',pending:'Pending jobs',records:'Appliance records'}[screen];
+ const screenTitle={overview:'Home appliances',register:'Register a home appliance',dispatch:'Dispatch',pending:'Pending jobs',records:'Appliance records'}[screen];
  return <div className="data-register">
   <div className={`page-intro ${!readOnly&&screen==='overview'?'appliance-page-intro':''}`}><div><p className="eyebrow">CUSTOMER SERVICE REGISTER</p><h1>{readOnly?'Home appliances':screenTitle}</h1><p className="muted">{entries.length} appliance records</p></div>{!readOnly&&(screen==='overview'?<button type="button" className="primary appliance-register-button" aria-label="Register a home appliance" title="Register a home appliance" onClick={()=>{setSearch('');setScreen('register');}}><span className="appliance-register-icon" aria-hidden="true"><Plus className="appliance-register-plus" size={18}/><WashingMachine className="appliance-register-appliance" size={18}/></span><span className="appliance-register-label" aria-hidden="true">Register</span></button>:<button type="button" className="secondary" onClick={()=>{reset();setScreen('overview');}}>Back to overview</button>)}</div>
   {!readOnly&&screen==='overview'&&<>
@@ -1556,13 +1558,23 @@ function AppliancesPage({entries,technicians=[],itemTypes,onCreateItemType,onDel
     <div className="stats-grid appliance-stats"><Stat title="Technicians" value={technicians.length} note="Registered technicians" icon={Wrench} tone="navy"/><Stat title="Assigned jobs" value={assigned.length} note="Linked to a technician" icon={ClipboardList} tone="green"/><Stat title="Pending booking" value={unassigned.length} note="Not assigned" icon={Clock3} tone="amber"/><Stat title="Assignments needing attention" value={warnings.length} note="Missing technician or date" icon={Bell} tone="purple"/></div>
     {warnings.length>0&&<div className="error appliance-warning" role="alert">{warnings.length} assignment(s) need attention. Open dispatch to register or correct the technician and set a work date.</div>}
     <div className="appliance-overview-grid">
-     <section className="panel appliance-overview-panel"><div className="appliance-technicians-heading"><h2>Technicians and jobs</h2><button type="button" className="secondary appliance-add-technician" onClick={()=>{setSearch('');setScreen('technician');}}><Plus size={15} aria-hidden="true"/>Add technician</button></div>{technicians.length===0?<p className="muted">No technicians registered yet.</p>:<div className="appliance-technician-list">{technicians.map(technician=>{const counts=technicianJobCounts(assigned,technician.name);return <article className="appliance-technician-card" key={technician.id}><h3>{technician.name}</h3><div className="appliance-technician-details"><p><span>Contact</span><strong>{technician.contact||'Not provided'}</strong></p><p><span>Pending jobs</span><strong>{counts.pending}</strong></p><p><span>Total assigned jobs</span><strong>{counts.total}</strong></p></div></article>;})}</div>}</section>
+     <section className="panel appliance-overview-panel"><div className="appliance-technicians-heading"><h2>Technicians and jobs</h2><button type="button" className="secondary appliance-add-technician" disabled={busy} onClick={()=>setShowTechnicianForm(true)}><Plus size={15} aria-hidden="true"/>Add technician</button></div>{technicians.length===0?<p className="muted">No technicians registered yet.</p>:<div className="appliance-technician-list">{technicians.map(technician=>{const counts=technicianJobCounts(assigned,technician.name);return <article className="appliance-technician-card" key={technician.id}><h3>{technician.name}</h3><div className="appliance-technician-details"><p><span>Contact</span><strong>{technician.contact||'Not provided'}</strong></p>{technician.specialization&&<p><span>Specialization</span><strong>{technician.specialization}</strong></p>}<p><span>Pending jobs</span><strong>{counts.pending}</strong></p><p><span>Total assigned jobs</span><strong>{counts.total}</strong></p></div></article>;})}</div>}</section>
      <section className="panel appliance-overview-panel"><h2>Assigned jobs</h2>{assigned.length===0?<p className="muted">No assigned jobs yet.</p>:assigned.slice(0,5).map(job=><div className="appliance-preview-row" key={job.id}><strong>{job.name}</strong> · {job.item} {job.model}<span className="muted">{job.technician} · {job.workDate?fmt(job.workDate):'Work date needed'} · {applianceStatus(job)}</span></div>)}<button type="button" className="text-action" onClick={()=>setScreen('dispatch')}>View dispatch</button></section>
      <section className="panel appliance-overview-panel"><h2>Day’s work</h2><div className="appliance-day-selector"><button type="button" className="secondary" onClick={()=>moveWeek(-1)} aria-label="Previous working week">‹</button><label className="date-control">Working day<select value={workDay} onChange={event=>setWorkDay(event.target.value)}>{week.map(day=><option key={localDateInputValue(day)} value={localDateInputValue(day)}>{day.toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'short'})}</option>)}</select></label><button type="button" className="secondary" onClick={()=>moveWeek(1)} aria-label="Next working week">›</button></div>{assigned.filter(job=>job.workDate===workDay).length===0?<p className="muted">No jobs scheduled for this day.</p>:assigned.filter(job=>job.workDate===workDay).map(job=><div className="appliance-preview-row" key={job.id}><strong>{job.name}</strong> · {job.item} {job.model}<span className="muted">{job.technician} · {applianceStatus(job)}</span></div>)}</section>
     </div>
    </>}
   </>}
-  {!readOnly&&screen==='technician'&&<form className="panel data-form" onSubmit={addTechnician}><div className="data-form-grid"><Field label="Technician name *"><input required maxLength="120" value={technicianForm.name} onChange={event=>setTechnicianForm(current=>({...current,name:event.target.value}))}/></Field><Field label="Contact"><input type="tel" maxLength="120" value={technicianForm.contact} onChange={event=>setTechnicianForm(current=>({...current,contact:event.target.value}))}/></Field></div><div className="form-actions"><span className="muted tiny">Contact is optional.</span><button className="primary" disabled={busy}>{busy?'Saving…':'Add technician'}</button></div></form>}
+  {!readOnly&&showTechnicianForm&&<Overlay title="Add technician" className="appliance-technician-overlay" onClose={closeTechnicianForm}>
+   <form className="panel data-form" onSubmit={addTechnician}>
+    <div className="technician-form-intro"><span><Wrench size={20} aria-hidden="true"/></span><p>Add a technician to assign and track appliance jobs.</p></div>
+    <div className="technician-form-fields">
+     <Field label="Technician name *"><input required autoFocus maxLength="120" value={technicianForm.name} onChange={event=>setTechnicianForm(current=>({...current,name:event.target.value}))} placeholder="Full name"/></Field>
+     <Field label="Contact"><input type="tel" maxLength="120" value={technicianForm.contact} onChange={event=>setTechnicianForm(current=>({...current,contact:event.target.value}))} placeholder="Phone number (optional)"/></Field>
+     <Field label="Specialization"><input maxLength="120" value={technicianForm.specialization} onChange={event=>setTechnicianForm(current=>({...current,specialization:event.target.value}))} placeholder="e.g. Refrigerators, washing machines"/></Field>
+    </div>
+    <div className="form-actions"><span className="muted tiny">Contact and specialization are optional.</span><div className="data-form-actions"><button type="button" className="secondary" onClick={closeTechnicianForm}>Cancel</button><button className="primary" disabled={busy}>{busy?'Saving…':'Add technician'}</button></div></div>
+   </form>
+  </Overlay>}
   {!readOnly&&screen==='register'&&!editingId&&formElement}
   {!readOnly&&editingId&&<Overlay title="Edit home appliance" onClose={reset}>{formElement}</Overlay>}
   {(readOnly||screen==='records')&&onBulkSave&&<BulkRecordTools config={BULK_RECORD_CONFIGS.appliance} records={entries.map(entry=>({...entry,status:applianceStatus(entry),workDate:entry.workDate||''}))} onSave={onBulkSave}/>}
