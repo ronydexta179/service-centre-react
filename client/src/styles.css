@@ -134,7 +134,8 @@
 @media(max-width:560px){.page-intro.appliance-page-intro{flex-direction:row;align-items:flex-start}.page-intro>.appliance-register-button{width:auto;flex-shrink:0}}
 .appliance-stats{margin-bottom:20px}
 .appliance-warning{margin-bottom:18px}
-.appliance-overview-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px}
+.appliance-overview-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px;container-type:inline-size}
+@container(min-width:616px){.appliance-day-work{grid-column:span 2}}
 .appliance-overview-panel{padding:20px;min-width:0}
 .appliance-overview-panel h2{font:700 14px Manrope;margin:0 0 15px;color:#26394c}
 .appliance-technicians-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:15px}
