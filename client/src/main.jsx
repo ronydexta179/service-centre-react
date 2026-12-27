@@ -1,7 +1,7 @@
 import React, { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { EmailAuthProvider, GoogleAuthProvider, onAuthStateChanged, reauthenticateWithCredential, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, signInWithPopup, signOut, updateProfile } from 'firebase/auth';
-import { Activity, Archive, BarChart3, Bell, CalendarDays, Camera, Check, ChevronDown, ClipboardList, Clock3, Download, Eye, EyeOff, FilePlus2, FileText, Filter, LayoutDashboard, LogOut, Menu, Package, Phone, Plus, Search, Settings, ShieldCheck, Trash2, Wallet, WashingMachine, Wrench, X } from 'lucide-react';
+import { Activity, Archive, BarChart3, CalendarDays, Camera, Check, ChevronDown, ClipboardList, Download, Eye, EyeOff, FilePlus2, FileText, Filter, LayoutDashboard, LogOut, Menu, Package, Phone, Plus, Search, Settings, ShieldCheck, Trash2, Wallet, WashingMachine, Wrench, X } from 'lucide-react';
 import { auth, firebaseConfigured } from './firebase';
 import { apiRequest, clearSession, connectRealtime, createSession } from './api';
 import { BULK_RECORD_CONFIGS } from './bulkRecordConfig';
@@ -1504,7 +1504,6 @@ function AppliancesPage({entries,technicians=[],itemTypes,onCreateItemType,onDel
  const assigned=entries.filter(entry=>String(entry.technician||'').trim());
  const selectedTechnician=technicians.find(technician=>technician.id===selectedTechnicianId);
  const technicianJobs=selectedTechnician?assigned.filter(entry=>technicianKey(entry.technician)===technicianKey(selectedTechnician.name)):[];
- const unassigned=entries.filter(entry=>!String(entry.technician||'').trim());
  const warnings=assigned.filter(entry=>applianceAssignmentWarning(entry,technicians));
  const visibleTechnicians=technicians.filter(technician=>!term||[technician.name,technician.contact,technician.specialization].some(value=>String(value??'').toLowerCase().includes(term)));
  const week=workingWeek(new Date(`${workDay}T12:00:00`));
@@ -1560,7 +1559,6 @@ function AppliancesPage({entries,technicians=[],itemTypes,onCreateItemType,onDel
     {[['dispatch','View dispatch'],['pending','Check pending jobs'],['records','Records']].map(([value,label])=><button type="button" key={value} className="secondary" onClick={()=>{setSearch('');setScreen(value);}}>{label}</button>)}
    </div>
    {loading?<div className="empty">Loading appliance records…</div>:<>
-    <div className="stats-grid appliance-stats"><Stat title="Technicians" value={technicians.length} note="Registered technicians" icon={Wrench} tone="navy"/><Stat title="Assigned jobs" value={assigned.length} note="Linked to a technician" icon={ClipboardList} tone="green"/><Stat title="Pending booking" value={unassigned.length} note="Not assigned" icon={Clock3} tone="amber"/><Stat title="Assignments needing attention" value={warnings.length} note="Missing technician or date" icon={Bell} tone="purple"/></div>
     {warnings.length>0&&<div className="error appliance-warning" role="alert">{warnings.length} assignment(s) need attention. Open dispatch to register or correct the technician and set a work date.</div>}
     <div className="appliance-overview-grid">
      <section className="panel appliance-overview-panel"><div className="appliance-technicians-heading"><h2>Technicians and jobs</h2><button type="button" className="secondary appliance-add-technician" disabled={busy} onClick={()=>setShowTechnicianForm(true)}><Plus size={15} aria-hidden="true"/>Add technician</button></div>{technicians.length===0?<p className="muted">No technicians registered yet.</p>:<><div className="appliance-technician-list">{technicians.slice(0,2).map(technician=>{const counts=technicianJobCounts(assigned,technician.name);return <article className="appliance-technician-card" key={technician.id} role="button" tabIndex={0} aria-label={`View all technicians: ${technician.name}`} onClick={openTechnicians} onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();openTechnicians();}}}><h3>{technician.name}</h3><div className="appliance-technician-details"><p><span>Contact</span><strong>{technician.contact||'Not provided'}</strong></p>{technician.specialization&&<p><span>Specialization</span><strong>{technician.specialization}</strong></p>}<p><span>Pending jobs</span><strong>{counts.pending}</strong></p><p><span>Total assigned jobs</span><strong>{counts.total}</strong></p></div></article>;})}</div><button type="button" className="text-action appliance-view-technicians" onClick={openTechnicians}>View all technicians ({technicians.length})</button></>}</section>

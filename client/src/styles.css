@@ -132,7 +132,6 @@
 @keyframes appliance-register-sway{0%,100%{transform:rotate(0)}25%{transform:rotate(-5deg)}75%{transform:rotate(5deg)}}
 @media(prefers-reduced-motion:reduce){.primary.appliance-register-button,.appliance-register-icon svg,.appliance-register-label{transition:none}.appliance-register-button:is(:hover,:focus-visible) .appliance-register-appliance{animation:none}}
 @media(max-width:560px){.page-intro.appliance-page-intro{flex-direction:row;align-items:flex-start}.page-intro>.appliance-register-button{width:auto;flex-shrink:0}}
-.appliance-stats{margin-bottom:20px}
 .appliance-warning{margin-bottom:18px}
 .appliance-overview-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px;container-type:inline-size}
 @container(min-width:616px){.appliance-day-work{grid-column:span 2}}
