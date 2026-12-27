@@ -137,6 +137,8 @@
 .appliance-overview-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px}
 .appliance-overview-panel{padding:20px;min-width:0}
 .appliance-overview-panel h2{font:700 14px Manrope;margin:0 0 15px;color:#26394c}
+.appliance-technicians-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:15px}
+.appliance-technicians-heading h2{margin:0}
 .appliance-preview-group,.appliance-preview-row{border-top:1px solid #edf0f3;padding:10px 0;font-size:11px;color:#526477;overflow-wrap:anywhere}
 .appliance-preview-group>strong,.appliance-preview-row>strong{color:#26394c}
 .appliance-preview-group>.muted,.appliance-preview-row>.muted{display:block}
