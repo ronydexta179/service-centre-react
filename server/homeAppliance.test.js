@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ApplianceTechnician, HomeAppliance, validateApplianceBooking } from './homeAppliance.js';
+import { ApplianceTechnician, HomeAppliance, saveApplianceBooking, updateApplianceTechnician, validateApplianceBooking } from './homeAppliance.js';
 
 const base = {date:'2026-12-27',item:'TV',model:'A',name:'Customer',contact:'0700',location:'Town',issue:'Fault'};
 const find = async name => name === 'jane' ? {name:'Jane'} : null;
@@ -45,4 +45,36 @@ test('maps old statuses on save and retains completion', async () => {
   const record = new HomeAppliance({...base,status:'Ready'});
   await validateApplianceBooking(record, find);
   assert.equal(record.status, 'Job completed');
+});
+
+test('renaming a technician updates matching assignments in the same transaction', async () => {
+  const session = { withTransaction: work => work(), endSession: async () => {} };
+  const technician = new ApplianceTechnician({name:'Jane (TV)',normalizedName:'jane (tv)'});
+  technician.save = async options => { assert.equal(options.session, session); return technician; };
+  const Technician = {findById: () => ({session: async value => { assert.equal(value, session); return technician; }})};
+  let migration;
+  const Appliance = {updateMany: async (...args) => { migration = args; }};
+  const result = await updateApplianceTechnician({startSession: async () => session}, Technician, Appliance, 'id', {name:'Janet',contact:'',specialization:''});
+  assert.equal(result.technician.normalizedName, 'janet');
+  assert.equal(result.previousName, 'Jane (TV)');
+  assert.equal(migration[0].technician.$regex, '^\\s*Jane \\(TV\\)\\s*$');
+  assert.equal(migration[0].technician.$options, 'i');
+  assert.deepEqual(migration[1], {$set:{technician:'Janet'}});
+  assert.equal(migration[2].session, session);
+});
+
+test('booking locks the registered technician before saving an assignment', async () => {
+  const session = { withTransaction: work => work(), endSession: async () => {} };
+  let lock;
+  const Technician = {findOneAndUpdate: async (...args) => { lock = args; return {name:'Jane'}; }};
+  class Appliance {
+    constructor(data) { Object.assign(this, data); }
+    async save(options) { assert.equal(options.session, session); return this; }
+  }
+  const result = await saveApplianceBooking({startSession: async () => session}, Technician, Appliance, {...base,technician:' jane ',workDate:'2026-12-28'});
+  assert.deepEqual(lock[0], {normalizedName:'jane'});
+  assert.deepEqual(lock[1], {$inc:{assignmentRevision:1}});
+  assert.equal(lock[2].session, session);
+  assert.equal(result.technician, 'Jane');
+  assert.equal(result.status, 'Booked');
 });

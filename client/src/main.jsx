@@ -496,7 +496,10 @@ function App(){
  const removeRecord=async(id)=>{if(!await confirmDelete('Delete this service record permanently?'))return;setRecordDeleting(id,true);try{await apiRequest(user,`/api/records/${id}`,{method:'DELETE'});await new Promise(resolve=>setTimeout(resolve,350));setRecordDeleting(id,false);setRecords(current=>current.filter(record=>record.id!==id));notify('Record deleted.');}catch(e){setRecordDeleting(id,false);notify(`Delete failed: ${e.message}`,'error')}};
  const saveResource=async(path,label,data,id)=>{
   try{
-   const saved=await apiRequest(user,id?`${path}/${id}`:path,{method:id?'PUT':'POST',body:data});
+   const response=await apiRequest(user,id?`${path}/${id}`:path,{method:id?'PUT':'POST',body:data});
+   let saved=response;
+   let previousName;
+   if(path==='/api/appliance-technicians'&&id)({previousName,...saved}=response);
    const updateEntries=setter=>setter(current=>{
     const existing=current.some(entry=>entry.id===saved.id);
     if(id)return existing?current.map(entry=>entry.id===saved.id?saved:entry):[saved,...current];
@@ -505,7 +508,10 @@ function App(){
    if(path==='/api/petty-cash')updateEntries(setPettyCashEntries);
    if(path==='/api/petty-cash/loads')updateEntries(setPettyCashFundLoads);
    if(path==='/api/appliances')updateEntries(setAppliances);
-   if(path==='/api/appliance-technicians')updateEntries(setApplianceTechnicians);
+   if(path==='/api/appliance-technicians'){
+    updateEntries(setApplianceTechnicians);
+    if(id&&previousName&&previousName!==saved.name)setAppliances(current=>current.map(entry=>technicianKey(entry.technician)===technicianKey(previousName)?{...entry,technician:saved.name}:entry));
+   }
    if(path==='/api/store-repairs')updateEntries(setStoreRepairs);
    if(path==='/api/receive-notes')updateEntries(setReceiveNotes);
    if(path==='/api/calls')updateEntries(setCalls);
@@ -582,7 +588,7 @@ function App(){
     {page==='records'&&<AllRecordsPage serviceRecords={records} serviceRecordCount={records.length} deletingRecordIds={deletingRecordIds} pettyCashEntries={pettyCashEntries} pettyCashFundLoads={pettyCashFundLoads} appliances={appliances} receiveNotes={receiveNotes} calls={calls} pettyCashLoading={pettyCashLoading} pettyCashFundLoadsLoading={pettyCashFundLoadsLoading} appliancesLoading={appliancesLoading} receiveNotesLoading={receiveNotesLoading} callsLoading={callsLoading} search={search} setSearch={setSearch} recordType={recordType} setRecordType={setRecordType} loading={loading} onEdit={record=>setEditing(record)} onDelete={removeRecord} onBulkSaveRecord={bulkSaveRecord} onBulkSaveAppliance={(data,id)=>bulkSaveResource('/api/appliances',data,id)} onBulkSaveDeliveryNote={(data,id)=>bulkSaveResource('/api/receive-notes',data,id)}/>}
     {page==='finance'&&<FinancePage entries={pettyCashEntries} fundLoads={pettyCashFundLoads} pettyCashLoading={pettyCashLoading} fundLoadsLoading={pettyCashFundLoadsLoading} invoices={invoices} invoicesLoading={invoicesLoading} onSaveEntry={(entry,id)=>saveResource('/api/petty-cash','Petty cash entry',entry,id)} onDeleteEntry={removeVerifiedPettyCashResource} onCreateDeleteChallenge={createPettyCashDeleteChallenge} onLoadFunds={(data,id)=>saveResource('/api/petty-cash/loads','Petty cash fund load',data,id)} onSaveInvoice={saveInvoice} onUpdateInvoicePayment={updateInvoicePayment}/>}
     {page==='acTeam'&&<ACTeamPage surveys={acSurveys} loading={acSurveysLoading} invoices={invoices} invoicesLoading={invoicesLoading} onSaveSurvey={(survey,id)=>saveResource('/api/ac-surveys','AC survey',survey,id)} onDeleteSurvey={id=>removeResource('/api/ac-surveys','AC survey',id)} onSaveInvoice={saveInvoice} onUpdateInvoicePayment={updateInvoicePayment}/>}
-    {page==='appliances'&&<AppliancesPage entries={appliances} technicians={applianceTechnicians} itemTypes={itemTypes} onCreateItemType={createItemType} onDeleteItemType={deleteItemType} loading={appliancesLoading} onSave={(entry,id)=>saveResource('/api/appliances','Home appliance entry',entry,id)} onAddTechnician={data=>saveResource('/api/appliance-technicians','Technician',data)} onDelete={id=>removeResource('/api/appliances','Home appliance entry',id)} onBulkSave={(data,id)=>bulkSaveResource('/api/appliances',data,id)}/>}
+    {page==='appliances'&&<AppliancesPage entries={appliances} technicians={applianceTechnicians} itemTypes={itemTypes} onCreateItemType={createItemType} onDeleteItemType={deleteItemType} loading={appliancesLoading} onSave={(entry,id)=>saveResource('/api/appliances','Home appliance entry',entry,id)} onSaveTechnician={(data,id)=>saveResource('/api/appliance-technicians','Technician',data,id)} onDelete={id=>removeResource('/api/appliances','Home appliance entry',id)} onBulkSave={(data,id)=>bulkSaveResource('/api/appliances',data,id)}/>}
     {page==='storeRepairs'&&<StoreRepairsPage entries={storeRepairs} categories={storeCategories} onCreateCategory={createStoreCategory} onDeleteCategory={deleteStoreCategory} loading={storeRepairsLoading} onExit={()=>setPage('dashboard')} onSave={(entry,id)=>saveResource('/api/store-repairs','Store repair item',entry,id)} onDelete={id=>removeResource('/api/store-repairs','Store repair item',id)} onBulkSave={(data,id)=>bulkSaveResource('/api/store-repairs',data,id)}/>}
     {page==='receiveNotes'&&<DeliveryNotesPage entries={receiveNotes} itemTypes={itemTypes} deliveryLocations={deliveryLocations} onCreateItemType={createItemType} onDeleteItemType={deleteItemType} onCreateDeliveryLocation={createDeliveryLocation} onDeleteDeliveryLocation={deleteDeliveryLocation} loading={receiveNotesLoading} onSave={(note,id)=>saveResource('/api/receive-notes','Delivery note',note,id)} onDelete={id=>removeResource('/api/receive-notes','Delivery note',id)} onBulkSave={(data,id)=>bulkSaveResource('/api/receive-notes',data,id)}/>}
     {page==='pendingCalls'&&<CallsPage calls={calls} loading={callsLoading} view="pending" onSave={(call,id)=>saveResource('/api/calls','Call',call,id)} onDelete={id=>removeResource('/api/calls','Call',id)}/>}
@@ -1483,11 +1489,12 @@ function PettyCashPage({entries,fundLoads=[],loading,fundLoadsLoading=false,onSa
  </div>
 }
 
-function AppliancesPage({entries,technicians=[],itemTypes,onCreateItemType,onDeleteItemType,loading,onSave,onAddTechnician,onDelete,onBulkSave,readOnly=false}){
+function AppliancesPage({entries,technicians=[],itemTypes,onCreateItemType,onDeleteItemType,loading,onSave,onSaveTechnician,onDelete,onBulkSave,readOnly=false}){
  const emptyForm=()=>({date:today(),item:'',model:'',name:'',contact:'',location:'',issue:'',status:'Pending booking',technician:'',workDate:'',purchaseDate:''});
  const [form,setForm]=useState(emptyForm);
  const [screen,setScreen]=useState('overview');
  const [technicianForm,setTechnicianForm]=useState({name:'',contact:'',specialization:''});
+ const [editingTechnicianId,setEditingTechnicianId]=useState(null);
  const [showTechnicianForm,setShowTechnicianForm]=useState(false);
  const [selectedTechnicianId,setSelectedTechnicianId]=useState(null);
  const [workDay,setWorkDay]=useState(()=>localDateInputValue(workingWeek(new Date())[new Date().getDay()===0?0:new Date().getDay()-1]));
@@ -1513,7 +1520,8 @@ function AppliancesPage({entries,technicians=[],itemTypes,onCreateItemType,onDel
  const reset=()=>{setForm(emptyForm());setEditingId(null);};
  const change=(field,value)=>setForm(current=>({...current,[field]:value}));
  const changeTechnician=value=>setForm(current=>({...current,technician:value,workDate:value?current.workDate:'',status:value?(current.status==='In progress'||current.status==='Job completed'?current.status:'Booked'):'Pending booking'}));
- const closeTechnicianForm=()=>{setShowTechnicianForm(false);setTechnicianForm({name:'',contact:'',specialization:''});};
+ const closeTechnicianForm=()=>{setShowTechnicianForm(false);setEditingTechnicianId(null);setTechnicianForm({name:'',contact:'',specialization:''});};
+ const editTechnician=technician=>{setTechnicianForm({name:technician.name,contact:technician.contact||'',specialization:technician.specialization||''});setEditingTechnicianId(technician.id);setShowTechnicianForm(true);};
  const openTechnicians=()=>{setSearch('');setScreen('technicians');};
  const submit=async(event)=>{
   event.preventDefault();
@@ -1522,10 +1530,10 @@ function AppliancesPage({entries,technicians=[],itemTypes,onCreateItemType,onDel
   if(saved){reset();if(editingId===null)setScreen('overview');}
   setBusy(false);
  };
- const addTechnician=async(event)=>{
+ const submitTechnician=async(event)=>{
   event.preventDefault();
   setBusy(true);
-  const saved=await onAddTechnician({name:technicianForm.name.trim(),contact:technicianForm.contact.trim(),specialization:technicianForm.specialization.trim()});
+  const saved=await onSaveTechnician({name:technicianForm.name.trim(),contact:technicianForm.contact.trim(),specialization:technicianForm.specialization.trim()},editingTechnicianId);
   if(saved)closeTechnicianForm();
   setBusy(false);
  };
@@ -1570,22 +1578,22 @@ function AppliancesPage({entries,technicians=[],itemTypes,onCreateItemType,onDel
     </div>
    </>}
   </>}
-  {!readOnly&&showTechnicianForm&&<Overlay title="Add technician" className="appliance-technician-overlay" onClose={closeTechnicianForm}>
-   <form className="panel data-form" onSubmit={addTechnician}>
-    <div className="technician-form-intro"><span><Wrench size={20} aria-hidden="true"/></span><p>Add a technician to assign and track appliance jobs.</p></div>
+  {!readOnly&&showTechnicianForm&&<Overlay title={editingTechnicianId?'Edit technician':'Add technician'} className="appliance-technician-overlay" onClose={closeTechnicianForm}>
+   <form className="panel data-form" onSubmit={submitTechnician}>
+    <div className="technician-form-intro"><span><Wrench size={20} aria-hidden="true"/></span><p>{editingTechnicianId?'Update technician details. Assigned jobs follow name changes.':'Add a technician to assign and track appliance jobs.'}</p></div>
     <div className="technician-form-fields">
      <Field label="Technician name *"><input required autoFocus maxLength="120" value={technicianForm.name} onChange={event=>setTechnicianForm(current=>({...current,name:event.target.value}))} placeholder="Full name"/></Field>
      <Field label="Contact"><input type="tel" maxLength="120" value={technicianForm.contact} onChange={event=>setTechnicianForm(current=>({...current,contact:event.target.value}))} placeholder="Phone number (optional)"/></Field>
      <Field label="Specialization"><input maxLength="120" value={technicianForm.specialization} onChange={event=>setTechnicianForm(current=>({...current,specialization:event.target.value}))} placeholder="e.g. Refrigerators, washing machines"/></Field>
     </div>
-    <div className="form-actions"><span className="muted tiny">Contact and specialization are optional.</span><div className="data-form-actions"><button type="button" className="secondary" onClick={closeTechnicianForm}>Cancel</button><button className="primary" disabled={busy}>{busy?'Saving…':'Add technician'}</button></div></div>
+    <div className="form-actions"><span className="muted tiny">Contact and specialization are optional.</span><div className="data-form-actions"><button type="button" className="secondary" onClick={closeTechnicianForm}>Cancel</button><button className="primary" disabled={busy}>{busy?'Saving…':editingTechnicianId?'Save changes':'Add technician'}</button></div></div>
    </form>
   </Overlay>}
   {!readOnly&&screen==='register'&&!editingId&&formElement}
   {!readOnly&&editingId&&<Overlay title="Edit home appliance" onClose={reset}>{formElement}</Overlay>}
   {!readOnly&&screen==='technicians'&&<div className="panel table-panel technicians-panel">
    <div className="table-toolbar"><label className="search-box"><Search size={16}/><input type="search" aria-label="Search technicians" placeholder="Search name, contact or specialization…" value={search} onChange={event=>setSearch(event.target.value)}/></label><div className="technician-total-filter"><label>Assigned jobs <select aria-label="Filter total assigned jobs by period" value={technicianPeriod} onChange={event=>setTechnicianPeriod(event.target.value)}><option value="all">All time</option><option value="day">Day</option><option value="week">Week</option></select></label>{technicianPeriod!=='all'&&<><input type="date" aria-label={technicianPeriod==='week'?'Select a date in the week':'Select a day'} value={technicianDate} onChange={event=>setTechnicianDate(event.target.value)}/><span className="technician-filter-note">{technicianDate?(technicianPeriod==='week'?'Scheduled work date · Mon–Sun':'Scheduled work date'):'Select a date'}</span></>}</div><span className="muted">{visibleTechnicians.length} of {technicians.length} technicians</span></div>
-   {visibleTechnicians.length===0?<Empty text={technicians.length?'No matching technicians.':'No technicians registered yet.'}/>:<div className="table-scroll"><table className="technicians-table"><thead><tr><th>Technician</th><th>Contact</th><th>Specialization</th><th>Pending jobs</th><th>Total assigned jobs</th></tr></thead><tbody>{visibleTechnicians.map(technician=>{const counts=technicianJobCounts(assigned,technician.name);const periodCount=technicianPeriod==='all'?counts.total:technicianJobCounts(periodAssigned,technician.name).total;return <tr key={technician.id} className="technician-table-row" role="button" tabIndex={0} aria-label={`View details for ${technician.name}`} onClick={()=>setSelectedTechnicianId(technician.id)} onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();setSelectedTechnicianId(technician.id);}}}><td><strong>{technician.name}</strong></td><td>{technician.contact||'—'}</td><td>{technician.specialization||'—'}</td><td><span className="technician-job-count pending-count">{counts.pending}</span></td><td><span className="technician-job-count">{technicianPeriod!=='all'&&!technicianDate?'—':periodCount}</span></td></tr>;})}</tbody></table></div>}
+   {visibleTechnicians.length===0?<Empty text={technicians.length?'No matching technicians.':'No technicians registered yet.'}/>:<div className="table-scroll"><table className="technicians-table"><thead><tr><th>Technician</th><th>Contact</th><th>Specialization</th><th>Pending jobs</th><th>Total assigned jobs</th><th>Actions</th></tr></thead><tbody>{visibleTechnicians.map(technician=>{const counts=technicianJobCounts(assigned,technician.name);const periodCount=technicianPeriod==='all'?counts.total:technicianJobCounts(periodAssigned,technician.name).total;return <tr key={technician.id} className="technician-table-row" role="button" tabIndex={0} aria-label={`View details for ${technician.name}`} onClick={()=>setSelectedTechnicianId(technician.id)} onKeyDown={event=>{if(event.target===event.currentTarget&&(event.key==='Enter'||event.key===' ')){event.preventDefault();setSelectedTechnicianId(technician.id);}}}><td><strong>{technician.name}</strong></td><td>{technician.contact||'—'}</td><td>{technician.specialization||'—'}</td><td><span className="technician-job-count pending-count">{counts.pending}</span></td><td><span className="technician-job-count">{technicianPeriod!=='all'&&!technicianDate?'—':periodCount}</span></td><td><button type="button" className="secondary" aria-label={`Edit ${technician.name}`} onClick={event=>{event.stopPropagation();editTechnician(technician);}}>Edit</button></td></tr>;})}</tbody></table></div>}
   </div>}
   {!readOnly&&screen==='technicians'&&selectedTechnician&&<Overlay title="Technician details" className="technician-detail-overlay" onClose={()=>setSelectedTechnicianId(null)}>
    <div className="technician-detail-hero"><span className="technician-detail-icon"><Wrench size={21} aria-hidden="true"/></span><div><h3>{selectedTechnician.name}</h3><p>Home appliance technician</p></div></div>

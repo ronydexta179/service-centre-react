@@ -5,6 +5,7 @@ const technicianSchema = new mongoose.Schema({
   normalizedName: { type: String, required: true, trim: true, lowercase: true, unique: true },
   contact: { type: String, default: '', trim: true, maxlength: 120 },
   specialization: { type: String, default: '', trim: true, maxlength: 120 },
+  assignmentRevision: { type: Number, default: 0, select: false },
 }, { timestamps: true, versionKey: false });
 
 export const ApplianceTechnician = mongoose.model('ApplianceTechnician', technicianSchema);
@@ -60,4 +61,44 @@ export async function validateApplianceBooking(record, findTechnician) {
   if (!record.workDate) throw Object.assign(new Error('A work date is required when a technician is assigned.'), { statusCode: 400 });
   if (record.status === 'Pending booking') record.status = 'Booked';
   record.technician = match.name;
+}
+
+async function inTransaction(mongooseInstance, work) {
+  const session = await mongooseInstance.startSession();
+  try {
+    return await session.withTransaction(() => work(session));
+  } finally {
+    await session.endSession();
+  }
+}
+
+export async function saveApplianceBooking(mongooseInstance, Technician, Appliance, data, id) {
+  return inTransaction(mongooseInstance, async session => {
+    const record = id ? await Appliance.findById(id).session(session) : new Appliance(data);
+    if (!record) return null;
+    if (id) record.set(data);
+    await validateApplianceBooking(record, normalizedName => Technician.findOneAndUpdate(
+      { normalizedName }, { $inc: { assignmentRevision: 1 } }, { session, returnDocument: 'after' },
+    ));
+    return record.save({ session });
+  });
+}
+
+export async function updateApplianceTechnician(mongooseInstance, Technician, Appliance, id, fields) {
+  return inTransaction(mongooseInstance, async session => {
+    const technician = await Technician.findById(id).session(session);
+    if (!technician) return null;
+    const oldName = technician.name;
+    technician.set({ ...fields, normalizedName: fields.name.toLowerCase() });
+    await technician.save({ session });
+    if (oldName !== technician.name) {
+      const escapedName = oldName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      await Appliance.updateMany(
+        { technician: { $regex: `^\\s*${escapedName}\\s*$`, $options: 'i' } },
+        { $set: { technician: technician.name } },
+        { session, timestamps: false },
+      );
+    }
+    return { technician, previousName: oldName };
+  });
 }

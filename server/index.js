@@ -14,7 +14,7 @@ import jwt from 'jsonwebtoken';
 import { exportGoogleSheetsReport, sheetsExportErrorMessage } from './googleSheetsReport.js';
 import { StoreRepair, StoreRepairCategory } from './storeRepair.js';
 import { CallRecord } from './callRecord.js';
-import { ApplianceTechnician, HomeAppliance, validateApplianceBooking } from './homeAppliance.js';
+import { ApplianceTechnician, HomeAppliance, saveApplianceBooking, updateApplianceTechnician } from './homeAppliance.js';
 import { createNumberedRecord, updateNumberedRecord } from './serviceRecordNumbers.js';
 
 dotenv.config({ path: new URL('.env', import.meta.url) });
@@ -672,20 +672,29 @@ app.post('/api/appliance-technicians', route(async (req, res) => {
   const { _id, ...data } = technician.toObject();
   res.status(201).json({ ...data, id: _id.toString() });
 }));
-const validateBooking = record => validateApplianceBooking(record, normalizedName => ApplianceTechnician.findOne({ normalizedName }));
+app.put('/api/appliance-technicians/:id', route(async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ error: 'Invalid technician ID.' });
+  const name = typeof req.body.name === 'string' ? req.body.name.trim() : '';
+  const contact = typeof req.body.contact === 'string' ? req.body.contact.trim() : '';
+  if (!name) return res.status(400).json({ error: 'Technician name is required.' });
+  if (req.body.specialization != null && typeof req.body.specialization !== 'string') return res.status(400).json({ error: 'Specialization must be text.' });
+  const specialization = (req.body.specialization || '').trim();
+  let result;
+  try {
+    result = await updateApplianceTechnician(mongoose, ApplianceTechnician, HomeAppliance, req.params.id, { name, contact, specialization });
+  } catch (error) {
+    if (error.code === 11000) return res.status(409).json({ error: 'A technician with this name already exists.' });
+    throw error;
+  }
+  if (!result) return res.status(404).json({ error: 'Technician not found.' });
+  io.emit('appliance-technicians:changed');
+  io.emit('appliances:changed');
+  const { _id, ...data } = result.technician.toObject();
+  res.json({ ...data, id: _id.toString(), previousName: result.previousName });
+}));
 registerCrudRoutes('/api/appliances', HomeAppliance, ['date', 'item', 'model', 'name', 'contact', 'location', 'issue', 'status', 'technician', 'workDate', 'purchaseDate'], 'appliances:changed', 'Home appliance', {
-  createResource: async data => {
-    const record = new HomeAppliance(data);
-    await validateBooking(record);
-    return record.save();
-  },
-  updateResource: async (id, changes) => {
-    const record = await HomeAppliance.findById(id);
-    if (!record) return null;
-    record.set(changes);
-    await validateBooking(record);
-    return record.save();
-  },
+  createResource: data => saveApplianceBooking(mongoose, ApplianceTechnician, HomeAppliance, data),
+  updateResource: (id, changes) => saveApplianceBooking(mongoose, ApplianceTechnician, HomeAppliance, changes, id),
 });
 registerCrudRoutes('/api/calls', CallRecord, ['callerName', 'contact', 'recordedDate', 'recordedTime', 'hasItem', 'itemType', 'model', 'issue', 'status'], 'calls:changed', 'Call', {});
 registerCrudRoutes('/api/ac-surveys', AcSurvey, ['clientName', 'clientContact', 'clientEmail', 'siteLocation', 'surveyDate', 'surveyTime', 'visitDate', 'visitTime', 'acType', 'capacity', 'units', 'surveyNotes', 'requirements', 'status'], 'ac-surveys:changed', 'AC survey', {});
