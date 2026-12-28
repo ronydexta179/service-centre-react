@@ -81,6 +81,48 @@ test('booking locks the registered technician before saving an assignment', asyn
   assert.equal(result.status, 'Booked');
 });
 
+test('dispatch assignment preserves job details and moves the job to in progress', async () => {
+  const session = { withTransaction: work => work(), endSession: async () => {} };
+  const record = new HomeAppliance({...base,issue:'Original issue'});
+  record.save = async options => { assert.equal(options.session, session); await record.validate(); return record; };
+  const Appliance = {findById: () => ({session: async () => record})};
+  const Technician = {findOneAndUpdate: async () => ({name:'Jane'})};
+  const saved = await saveApplianceBooking({startSession: async () => session}, Technician, Appliance, {
+    technician:'jane',workDate:'2026-12-28',status:'In progress',
+  }, 'id', {requireUnassigned:true});
+  assert.equal(saved.issue, 'Original issue');
+  assert.equal(saved.name, 'Customer');
+  assert.equal(saved.technician, 'Jane');
+  assert.equal(saved.workDate, '2026-12-28');
+  assert.equal(saved.status, 'In progress');
+});
+
+test('dispatch assignment rejects jobs already assigned or completed', async () => {
+  const session = { withTransaction: work => work(), endSession: async () => {} };
+  for (const fields of [{technician:'Jane'}, {status:'Ready'}, {status:'Job completed'}]) {
+    const record = new HomeAppliance({...base,...fields});
+    const Appliance = {findById: () => ({session: async () => record})};
+    await assert.rejects(saveApplianceBooking({startSession: async () => session}, {}, Appliance, {
+      technician:'Other',workDate:'2026-12-28',status:'In progress',
+    }, 'id', {requireUnassigned:true}), {statusCode:409});
+    assert.equal(record.technician, fields.technician || '');
+    assert.equal(record.status, fields.status || 'Pending booking');
+  }
+});
+
+test('dispatch can reassign an unfinished archived technician record', async () => {
+  const session = { withTransaction: work => work(), endSession: async () => {} };
+  const record = new HomeAppliance({...base,technician:'Former',technicianArchived:true,status:'In progress'});
+  record.save = async () => record;
+  const Appliance = {findById: () => ({session: async () => record})};
+  const Technician = {findOneAndUpdate: async () => ({name:'Jane'})};
+  const saved = await saveApplianceBooking({startSession: async () => session}, Technician, Appliance, {
+    technician:'Jane',workDate:'2026-12-28',status:'In progress',
+  }, 'id', {requireUnassigned:true});
+  assert.equal(saved.technician, 'Jane');
+  assert.equal(saved.technicianArchived, false);
+});
+
 test('deleting a technician preserves completed jobs and reassigns ongoing jobs atomically', async () => {
   const session = { withTransaction: work => work(), endSession: async () => {} };
   const technician = {name:'Jane (TV)',deleteOne: async options => assert.equal(options.session, session)};

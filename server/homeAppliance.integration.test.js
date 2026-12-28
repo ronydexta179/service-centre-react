@@ -71,6 +71,16 @@ test('technician renames and deletions serialize concurrent bookings', { skip: p
     assert.ok(remaining.filter(job => job.model === 'A' || job.model === 'concurrent').every(job => job.technician === 'Other' && job.workDate === '2026-12-28' && job.status === 'In progress'));
     assert.equal(remaining.find(job => job.model === 'other').technician, 'Other');
     assert.equal(await Technician.findById(technician.id), null);
+    const dispatch = await Appliance.create({...base,workDate:'',technician:'',model:'dispatch'});
+    const competingAssignments = await Promise.allSettled(['2026-12-29','2026-12-30'].map(workDate =>
+      saveApplianceBooking(mongoose, Technician, Appliance, {technician:'Other',workDate,status:'In progress'}, dispatch.id, {requireUnassigned:true}),
+    ));
+    assert.equal(competingAssignments.filter(result => result.status === 'fulfilled').length, 1);
+    assert.equal(competingAssignments.find(result => result.status === 'rejected').reason.statusCode, 409);
+    const assigned = await Appliance.findById(dispatch.id).lean();
+    assert.equal(assigned.technician, 'Other');
+    assert.equal(assigned.status, 'In progress');
+    assert.ok(['2026-12-29','2026-12-30'].includes(assigned.workDate));
   } finally {
     try {
       for (const name of createdCollections) await mongoose.connection.db.dropCollection(name);

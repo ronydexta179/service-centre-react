@@ -520,6 +520,11 @@ function App(){
    return true;
   }catch(e){notify(`Could not save ${label.toLowerCase()}: ${e.message}`,'error');return false;}
  };
+ const assignAppliance=async(id,data)=>{
+  const saved=await apiRequest(user,`/api/appliances/${id}/assign`,{method:'PUT',body:data});
+  setAppliances(current=>current.map(entry=>entry.id===saved.id?saved:entry));
+  notify('Technician assigned successfully.');
+ };
  const bulkSaveResource=async(path,data,id)=>{
   const saved=await apiRequest(user,id?`${path}/${id}`:path,{method:id?'PUT':'POST',body:data});
   const updateEntries=setter=>setter(current=>id
@@ -598,7 +603,7 @@ function App(){
     {page==='records'&&<AllRecordsPage serviceRecords={records} serviceRecordCount={records.length} deletingRecordIds={deletingRecordIds} pettyCashEntries={pettyCashEntries} pettyCashFundLoads={pettyCashFundLoads} appliances={appliances} receiveNotes={receiveNotes} calls={calls} pettyCashLoading={pettyCashLoading} pettyCashFundLoadsLoading={pettyCashFundLoadsLoading} appliancesLoading={appliancesLoading} receiveNotesLoading={receiveNotesLoading} callsLoading={callsLoading} search={search} setSearch={setSearch} recordType={recordType} setRecordType={setRecordType} loading={loading} onEdit={record=>setEditing(record)} onDelete={removeRecord} onBulkSaveRecord={bulkSaveRecord} onBulkSaveAppliance={(data,id)=>bulkSaveResource('/api/appliances',data,id)} onBulkSaveDeliveryNote={(data,id)=>bulkSaveResource('/api/receive-notes',data,id)}/>}
     {page==='finance'&&<FinancePage entries={pettyCashEntries} fundLoads={pettyCashFundLoads} pettyCashLoading={pettyCashLoading} fundLoadsLoading={pettyCashFundLoadsLoading} invoices={invoices} invoicesLoading={invoicesLoading} onSaveEntry={(entry,id)=>saveResource('/api/petty-cash','Petty cash entry',entry,id)} onDeleteEntry={removeVerifiedPettyCashResource} onCreateDeleteChallenge={createPettyCashDeleteChallenge} onLoadFunds={(data,id)=>saveResource('/api/petty-cash/loads','Petty cash fund load',data,id)} onSaveInvoice={saveInvoice} onUpdateInvoicePayment={updateInvoicePayment}/>}
     {page==='acTeam'&&<ACTeamPage surveys={acSurveys} loading={acSurveysLoading} invoices={invoices} invoicesLoading={invoicesLoading} onSaveSurvey={(survey,id)=>saveResource('/api/ac-surveys','AC survey',survey,id)} onDeleteSurvey={id=>removeResource('/api/ac-surveys','AC survey',id)} onSaveInvoice={saveInvoice} onUpdateInvoicePayment={updateInvoicePayment}/>}
-    {page==='appliances'&&<AppliancesPage entries={appliances} technicians={applianceTechnicians} itemTypes={itemTypes} onCreateItemType={createItemType} onDeleteItemType={deleteItemType} loading={appliancesLoading} onSave={(entry,id)=>saveResource('/api/appliances','Home appliance entry',entry,id)} onSaveTechnician={(data,id)=>saveResource('/api/appliance-technicians','Technician',data,id)} onDeleteTechnician={removeTechnician} onDelete={id=>removeResource('/api/appliances','Home appliance entry',id)} onBulkSave={(data,id)=>bulkSaveResource('/api/appliances',data,id)}/>}
+    {page==='appliances'&&<AppliancesPage entries={appliances} technicians={applianceTechnicians} itemTypes={itemTypes} onCreateItemType={createItemType} onDeleteItemType={deleteItemType} loading={appliancesLoading} onSave={(entry,id)=>saveResource('/api/appliances','Home appliance entry',entry,id)} onAssign={assignAppliance} onSaveTechnician={(data,id)=>saveResource('/api/appliance-technicians','Technician',data,id)} onDeleteTechnician={removeTechnician} onDelete={id=>removeResource('/api/appliances','Home appliance entry',id)} onBulkSave={(data,id)=>bulkSaveResource('/api/appliances',data,id)}/>}
     {page==='storeRepairs'&&<StoreRepairsPage entries={storeRepairs} categories={storeCategories} onCreateCategory={createStoreCategory} onDeleteCategory={deleteStoreCategory} loading={storeRepairsLoading} onExit={()=>setPage('dashboard')} onSave={(entry,id)=>saveResource('/api/store-repairs','Store repair item',entry,id)} onDelete={id=>removeResource('/api/store-repairs','Store repair item',id)} onBulkSave={(data,id)=>bulkSaveResource('/api/store-repairs',data,id)}/>}
     {page==='receiveNotes'&&<DeliveryNotesPage entries={receiveNotes} itemTypes={itemTypes} deliveryLocations={deliveryLocations} onCreateItemType={createItemType} onDeleteItemType={deleteItemType} onCreateDeliveryLocation={createDeliveryLocation} onDeleteDeliveryLocation={deleteDeliveryLocation} loading={receiveNotesLoading} onSave={(note,id)=>saveResource('/api/receive-notes','Delivery note',note,id)} onDelete={id=>removeResource('/api/receive-notes','Delivery note',id)} onBulkSave={(data,id)=>bulkSaveResource('/api/receive-notes',data,id)}/>}
     {page==='pendingCalls'&&<CallsPage calls={calls} loading={callsLoading} view="pending" onSave={(call,id)=>saveResource('/api/calls','Call',call,id)} onDelete={id=>removeResource('/api/calls','Call',id)}/>}
@@ -1501,7 +1506,7 @@ function PettyCashPage({entries,fundLoads=[],loading,fundLoadsLoading=false,onSa
  </div>
 }
 
-function AppliancesPage({entries,technicians=[],itemTypes,onCreateItemType,onDeleteItemType,loading,onSave,onSaveTechnician,onDeleteTechnician,onDelete,onBulkSave,readOnly=false}){
+function AppliancesPage({entries,technicians=[],itemTypes,onCreateItemType,onDeleteItemType,loading,onSave,onAssign,onSaveTechnician,onDeleteTechnician,onDelete,onBulkSave,readOnly=false}){
  const emptyForm=()=>({date:today(),item:'',model:'',name:'',contact:'',location:'',issue:'',status:'Pending booking',technician:'',workDate:'',purchaseDate:''});
  const [form,setForm]=useState(emptyForm);
  const [screen,setScreen]=useState('overview');
@@ -1514,6 +1519,9 @@ function AppliancesPage({entries,technicians=[],itemTypes,onCreateItemType,onDel
  const [selectedTechnicianId,setSelectedTechnicianId]=useState(null);
  const [workDay,setWorkDay]=useState(()=>localDateInputValue(workingWeek(new Date())[new Date().getDay()===0?0:new Date().getDay()-1]));
  const [editingId,setEditingId]=useState(null);
+ const [assignmentId,setAssignmentId]=useState(null);
+ const [assignmentForm,setAssignmentForm]=useState({technician:'',workDate:''});
+ const [assignmentError,setAssignmentError]=useState('');
  const [busy,setBusy]=useState(false);
  const [search,setSearch]=useState('');
  const [sort,setSort]=useState('newest');
@@ -1545,6 +1553,14 @@ function AppliancesPage({entries,technicians=[],itemTypes,onCreateItemType,onDel
  const openTechnicianDelete=technician=>{setTechnicianToDelete(technician);setJobReassignments(ongoing.filter(job=>technicianKey(job.technician)===technicianKey(technician.name)).map(job=>({jobId:job.id,technicianId:'',workDate:job.workDate||'',name:job.name,item:job.item,model:job.model})));};
  const deleteTechnician=async event=>{event.preventDefault();setDeletingTechnicianId(technicianToDelete.id);try{const saved=await onDeleteTechnician(technicianToDelete,jobReassignments.map(({jobId,technicianId,workDate})=>({jobId,technicianId,workDate})));if(saved)setTechnicianToDelete(null);}finally{setDeletingTechnicianId(null);}};
  const openTechnicians=()=>{setSearch('');setScreen('technicians');};
+ const openAssignment=entry=>{setAssignmentId(entry.id);setAssignmentForm({technician:'',workDate:entry.workDate||''});setAssignmentError('');};
+ const submitAssignment=async event=>{
+  event.preventDefault();
+  if(busy)return;
+  setBusy(true);
+  setAssignmentError('');
+  try{await onAssign(assignmentId,assignmentForm);setAssignmentId(null);}catch(error){setAssignmentError(`Could not assign technician: ${error.message}`);}finally{setBusy(false);}
+ };
  const submit=async(event)=>{
   event.preventDefault();
   setBusy(true);
@@ -1565,7 +1581,7 @@ function AppliancesPage({entries,technicians=[],itemTypes,onCreateItemType,onDel
   setForm({date:entry.date,item:entry.item,model:entry.model,name:entry.name,contact:entry.contact,location:entry.location,issue:entry.issue,status:applianceStatus(entry),technician:matchingTechnician?.name||entry.technician||'',workDate:entry.workDate||'',purchaseDate:entry.purchaseDate||''});
  };
  const editingEntry=editingId?entries.find(entry=>entry.id===editingId):null;
- const canChooseTechnician=editingId&&(screen==='dispatch'||!!form.technician||!!editingEntry?.technician);
+ const canChooseTechnician=editingId&&(!!form.technician||!!editingEntry?.technician);
  const archivedAssignment=editingEntry?.technicianArchived&&technicianKey(form.technician)===technicianKey(editingEntry.technician)&&form.status==='Job completed';
  const technicianExists=technicians.some(technician=>technicianKey(technician.name)===technicianKey(form.technician));
  const moveWeek=amount=>{const day=new Date(`${workDay}T12:00:00`);day.setDate(day.getDate()+amount*7);setWorkDay(localDateInputValue(day));};
@@ -1579,14 +1595,13 @@ function AppliancesPage({entries,technicians=[],itemTypes,onCreateItemType,onDel
    <Field label="Contact *"><input required value={form.contact} onChange={event=>change('contact',event.target.value)} placeholder="Phone number"/></Field>
    <Field label="Location *"><input required value={form.location} onChange={event=>change('location',event.target.value)} placeholder="Customer location"/></Field>
    <Field label="Issue *" wide><textarea required rows="3" value={form.issue} onChange={event=>change('issue',event.target.value)} placeholder="Describe the issue…"/></Field>
-   {canChooseTechnician&&<Field label={screen==='dispatch'?'Technician *':'Technician'}><select required={screen==='dispatch'} value={form.technician} onChange={event=>changeTechnician(event.target.value)}><option value="">Not assigned</option>{form.technician&&(archivedAssignment||!technicianExists)&&<option value={form.technician}>{form.technician} ({archivedAssignment?'former technician':'not registered'})</option>}{technicians.filter(technician=>!archivedAssignment||technicianKey(technician.name)!==technicianKey(form.technician)).map(technician=><option key={technician.id} value={technician.name}>{technician.name}</option>)}</select></Field>}
+   {canChooseTechnician&&<Field label="Technician"><select value={form.technician} onChange={event=>changeTechnician(event.target.value)}><option value="">Not assigned</option>{form.technician&&(archivedAssignment||!technicianExists)&&<option value={form.technician}>{form.technician} ({archivedAssignment?'former technician':'not registered'})</option>}{technicians.filter(technician=>!archivedAssignment||technicianKey(technician.name)!==technicianKey(form.technician)).map(technician=><option key={technician.id} value={technician.name}>{technician.name}</option>)}</select></Field>}
    {form.technician&&<Field label={archivedAssignment?'Scheduled work date':'Scheduled work date *'}><input type="date" required={!archivedAssignment} value={form.workDate} onChange={event=>change('workDate',event.target.value)}/></Field>}
-   {editingId&&screen!=='dispatch'&&<Field label="Work status *"><select required value={form.status} onChange={event=>change('status',event.target.value)}>{APPLIANCE_STATUSES.filter(status=>form.technician?status!=='Pending booking':status!=='Booked').map(status=><option key={status} value={status}>{status}</option>)}</select></Field>}
+   {editingId&&<Field label="Work status *"><select required value={form.status} onChange={event=>change('status',event.target.value)}>{APPLIANCE_STATUSES.filter(status=>form.technician?status!=='Pending booking':status!=='Booked').map(status=><option key={status} value={status}>{status}</option>)}</select></Field>}
    <Field label="Date of purchase"><input type="date" value={form.purchaseDate} onChange={event=>change('purchaseDate',event.target.value)}/></Field>
   </div>
   {form.technician&&!technicianExists&&!archivedAssignment&&<p className="error" role="alert">This technician is not registered. Add the technician or choose a registered technician before saving.</p>}
-  {editingId&&screen==='dispatch'&&technicians.length===0&&<p className="error" role="alert">Add a technician from the overview before assigning this job.</p>}
-  <div className="form-actions"><span className="muted tiny">{editingId?'Assigning a technician requires a work date.':'New jobs go to Dispatch for technician assignment.'}</span><div className="data-form-actions">{editingId&&<button className="secondary" type="button" onClick={reset}>Cancel</button>}<button className="primary" disabled={busy}>{busy?'Saving…':editingId?(screen==='dispatch'?'Assign technician':'Save changes'):'Add appliance'}</button></div></div>
+  <div className="form-actions"><span className="muted tiny">{editingId?'Assigning a technician requires a work date.':'New jobs go to Dispatch for technician assignment.'}</span><div className="data-form-actions">{editingId&&<button className="secondary" type="button" onClick={reset}>Cancel</button>}<button className="primary" disabled={busy}>{busy?'Saving…':editingId?'Save changes':'Add appliance'}</button></div></div>
  </form>;
  const screenTitle={overview:'Home appliances',register:'Register a home appliance',technicians:'Technicians',dispatch:'Dispatch',ongoing:'Ongoing jobs',records:'Appliance records'}[screen];
  return <div className="data-register">
@@ -1616,7 +1631,18 @@ function AppliancesPage({entries,technicians=[],itemTypes,onCreateItemType,onDel
    </form>
   </Overlay>}
   {!readOnly&&screen==='register'&&!editingId&&formElement}
-  {!readOnly&&editingId&&<Overlay title={screen==='dispatch'?'Assign technician':'Edit home appliance'} onClose={reset}>{formElement}</Overlay>}
+  {!readOnly&&editingId&&<Overlay title="Edit home appliance" onClose={reset}>{formElement}</Overlay>}
+  {!readOnly&&assignmentId&&<Overlay title="Assign technician" className="appliance-assignment-overlay" disableClose={busy} onClose={()=>setAssignmentId(null)}>
+   <form onSubmit={submitAssignment}>
+    <div className="appliance-assignment-fields">
+     <Field label="Technician *"><select required autoFocus disabled={busy} value={assignmentForm.technician} onChange={event=>setAssignmentForm(current=>({...current,technician:event.target.value}))}><option value="">Choose a technician</option>{technicians.map(technician=><option key={technician.id} value={technician.name}>{technician.name}</option>)}</select></Field>
+     <Field label="Scheduled work date *"><input type="date" required disabled={busy} value={assignmentForm.workDate} onChange={event=>setAssignmentForm(current=>({...current,workDate:event.target.value}))}/></Field>
+    </div>
+    {technicians.length===0&&<p className="error" role="alert">Add a technician from the overview before assigning this job.</p>}
+    {assignmentError&&<p className="error" role="alert">{assignmentError}</p>}
+    <div className="form-actions"><span/><div className="data-form-actions"><button type="button" className="secondary" disabled={busy} onClick={()=>setAssignmentId(null)}>Cancel</button><button type="submit" className="primary" disabled={busy||technicians.length===0}>{busy?'Assigning…':'Assign technician'}</button></div></div>
+   </form>
+  </Overlay>}
   {!readOnly&&technicianToDelete&&<Overlay title="Delete technician" className="technician-delete-overlay" disableClose={!!deletingTechnicianId} onClose={()=>setTechnicianToDelete(null)}>
    <form onSubmit={deleteTechnician}>
     <p className="muted">Delete {technicianToDelete.name}? Completed jobs keep their technician and work date. Assign each ongoing job to another technician before deleting.</p>
@@ -1649,7 +1675,7 @@ function AppliancesPage({entries,technicians=[],itemTypes,onCreateItemType,onDel
    </div>
    {loading?<div className="empty">Loading appliance records…</div>:sortedEntries.length===0?<Empty text={selectedEntries.length?'No matching appliance records.':screen==='dispatch'&&!readOnly?'No jobs awaiting technician assignment.':screen==='ongoing'&&!readOnly?'No ongoing jobs.':screen==='records'&&recordPeriod!=='all'?'No appliance records for this period.':'No home appliance records yet.'}/>:
     <div className="table-scroll"><table className="appliance-table"><thead><tr><th>Date</th><th>Item</th><th>Model</th><th>Name</th><th>Contact</th><th>Location</th><th>Issue</th><th>Work status</th><th>Technician</th><th>Work date</th><th>Date of purchase</th><th>Registered by</th><th>Updated by</th>{!readOnly&&<th>Actions</th>}</tr></thead><tbody>
-     {sortedEntries.map(entry=>{const warning=readOnly?'':applianceAssignmentWarning(entry,technicians);const canAssign=!readOnly&&screen==='dispatch';return <tr key={entry.id} className={canAssign?'appliance-pending-row':undefined} role={canAssign?'button':undefined} tabIndex={canAssign?0:undefined} aria-label={canAssign?`Assign technician to ${entry.name}'s ${entry.item} ${entry.model}`:undefined} onClick={canAssign?()=>edit(entry):undefined} onKeyDown={canAssign?event=>{if(event.target===event.currentTarget&&(event.key==='Enter'||event.key===' ')){event.preventDefault();edit(entry);}}:undefined}><td>{fmt(entry.date)}</td><td>{entry.item}</td><td><strong>{entry.model}</strong></td><td>{entry.name}</td><td>{entry.contact}</td><td>{entry.location}</td><td className="issue-cell" title={entry.issue}>{entry.issue}</td><td><span className={`badge ${applianceStatus(entry)==='Job completed'?'ready':'pending'}`}>{applianceWorkflow(entry)==='dispatch'?'Awaiting assignment':applianceStatus(entry)}</span></td><td>{entry.technician||'Unassigned'}{warning&&<span className="appliance-row-warning" role="alert">{warning}</span>}</td><td>{fmt(entry.workDate)}</td><td>{fmt(entry.purchaseDate)}</td><td>{entry.createdBy||'—'}</td><td>{entry.updatedBy||'—'}</td>{!readOnly&&<td><div className="action-buttons">{canAssign?<button type="button" className="secondary appliance-assign-button" onClick={event=>{event.stopPropagation();edit(entry);}}>Assign technician</button>:<button type="button" className="icon-btn" title="Edit appliance record" aria-label={`Edit ${entry.name}'s appliance`} onClick={event=>{event.stopPropagation();edit(entry);}}><Settings size={16}/></button>}<button type="button" className="icon-btn danger" title="Delete appliance record" aria-label={`Delete ${entry.name}'s appliance`} onClick={event=>{event.stopPropagation();onDelete(entry.id);}}><Trash2 size={16}/></button></div></td>}</tr>;})}
+     {sortedEntries.map(entry=>{const warning=readOnly?'':applianceAssignmentWarning(entry,technicians);const canAssign=!readOnly&&screen==='dispatch';return <tr key={entry.id} className={canAssign?'appliance-pending-row':undefined} role={canAssign?'button':undefined} tabIndex={canAssign?0:undefined} aria-label={canAssign?`Assign technician to ${entry.name}'s ${entry.item} ${entry.model}`:undefined} onClick={canAssign?()=>openAssignment(entry):undefined} onKeyDown={canAssign?event=>{if(event.target===event.currentTarget&&(event.key==='Enter'||event.key===' ')){event.preventDefault();openAssignment(entry);}}:undefined}><td>{fmt(entry.date)}</td><td>{entry.item}</td><td><strong>{entry.model}</strong></td><td>{entry.name}</td><td>{entry.contact}</td><td>{entry.location}</td><td className="issue-cell" title={entry.issue}>{entry.issue}</td><td><span className={`badge ${applianceStatus(entry)==='Job completed'?'ready':'pending'}`}>{applianceWorkflow(entry)==='dispatch'?'Awaiting assignment':applianceStatus(entry)}</span></td><td>{entry.technician||'Unassigned'}{warning&&<span className="appliance-row-warning" role="alert">{warning}</span>}</td><td>{fmt(entry.workDate)}</td><td>{fmt(entry.purchaseDate)}</td><td>{entry.createdBy||'—'}</td><td>{entry.updatedBy||'—'}</td>{!readOnly&&<td><div className="action-buttons">{canAssign?<button type="button" className="secondary appliance-assign-button" onClick={event=>{event.stopPropagation();openAssignment(entry);}}>Assign technician</button>:<button type="button" className="icon-btn" title="Edit appliance record" aria-label={`Edit ${entry.name}'s appliance`} onClick={event=>{event.stopPropagation();edit(entry);}}><Settings size={16}/></button>}<button type="button" className="icon-btn danger" title="Delete appliance record" aria-label={`Delete ${entry.name}'s appliance`} onClick={event=>{event.stopPropagation();onDelete(entry.id);}}><Trash2 size={16}/></button></div></td>}</tr>;})}
     </tbody></table></div>}
    <div className="table-foot">Showing {sortedEntries.length} of {selectedEntries.length} appliance records</div>
   </div>}
