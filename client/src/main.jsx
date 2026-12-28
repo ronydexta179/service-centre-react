@@ -6,7 +6,7 @@ import { auth, firebaseConfigured } from './firebase';
 import { apiRequest, clearSession, connectRealtime, createSession } from './api';
 import { BULK_RECORD_CONFIGS } from './bulkRecordConfig';
 import { formatDate, localDateInputValue, subscribeToMinuteClock } from './dateUtils';
-import { APPLIANCE_STATUSES, applianceAssignmentWarning, applianceStatus, technicianJobCounts, technicianKey, workingWeek } from './applianceUtils';
+import { APPLIANCE_STATUSES, applianceAssignmentWarning, applianceStatus, filterJobsByWorkDate, technicianJobCounts, technicianKey, workingWeek } from './applianceUtils';
 import { reportBreakdown, reportCsvRows, reportDateInRange, reportSheetRows, wardMovementShares } from './reportUtils';
 import { decodeSerial, isTvItem, readModelFromFrame, scanLabel } from './labelOcr';
 import { showSelectedTabBadge } from './tabBadge';
@@ -1496,12 +1496,15 @@ function AppliancesPage({entries,technicians=[],itemTypes,onCreateItemType,onDel
  const [search,setSearch]=useState('');
  const [sort,setSort]=useState('newest');
  const [dispatchDate,setDispatchDate]=useState('');
+ const [technicianPeriod,setTechnicianPeriod]=useState('all');
+ const [technicianDate,setTechnicianDate]=useState(()=>localDateInputValue(new Date()));
  const term=search.trim().toLowerCase();
  const selectedEntries=readOnly||screen==='records'?entries:screen==='pending'?entries.filter(entry=>!String(entry.technician||'').trim()):entries.filter(entry=>String(entry.technician||'').trim()&&(!dispatchDate||entry.workDate===dispatchDate));
  const visibleEntries=selectedEntries.filter(entry=>!term||[entry.date,entry.item,entry.model,entry.name,entry.contact,entry.location,entry.issue,applianceStatus(entry),entry.technician,entry.workDate,entry.purchaseDate].some(value=>String(value??'').toLowerCase().includes(term)));
  const sortDate=entry=>screen==='dispatch'&&!readOnly?entry.workDate||'':entry.date||'';
  const sortedEntries=[...visibleEntries].sort((a,b)=>sort==='oldest'?sortDate(a).localeCompare(sortDate(b)):sortDate(b).localeCompare(sortDate(a)));
  const assigned=entries.filter(entry=>String(entry.technician||'').trim());
+ const periodAssigned=filterJobsByWorkDate(assigned,technicianPeriod,technicianDate);
  const selectedTechnician=technicians.find(technician=>technician.id===selectedTechnicianId);
  const technicianJobs=selectedTechnician?assigned.filter(entry=>technicianKey(entry.technician)===technicianKey(selectedTechnician.name)):[];
  const warnings=assigned.filter(entry=>applianceAssignmentWarning(entry,technicians));
@@ -1582,7 +1585,7 @@ function AppliancesPage({entries,technicians=[],itemTypes,onCreateItemType,onDel
   {!readOnly&&editingId&&<Overlay title="Edit home appliance" onClose={reset}>{formElement}</Overlay>}
   {!readOnly&&screen==='technicians'&&<div className="panel table-panel technicians-panel">
    <div className="table-toolbar"><label className="search-box"><Search size={16}/><input type="search" aria-label="Search technicians" placeholder="Search name, contact or specialization…" value={search} onChange={event=>setSearch(event.target.value)}/></label><span className="muted">{visibleTechnicians.length} of {technicians.length} technicians</span></div>
-   {visibleTechnicians.length===0?<Empty text={technicians.length?'No matching technicians.':'No technicians registered yet.'}/>:<div className="table-scroll"><table className="technicians-table"><thead><tr><th>Technician</th><th>Contact</th><th>Specialization</th><th>Pending jobs</th><th>Total assigned jobs</th></tr></thead><tbody>{visibleTechnicians.map(technician=>{const counts=technicianJobCounts(assigned,technician.name);return <tr key={technician.id} className="technician-table-row" role="button" tabIndex={0} aria-label={`View details for ${technician.name}`} onClick={()=>setSelectedTechnicianId(technician.id)} onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();setSelectedTechnicianId(technician.id);}}}><td><strong>{technician.name}</strong></td><td>{technician.contact||'—'}</td><td>{technician.specialization||'—'}</td><td><span className="technician-job-count pending-count">{counts.pending}</span></td><td><span className="technician-job-count">{counts.total}</span></td></tr>;})}</tbody></table></div>}
+   {visibleTechnicians.length===0?<Empty text={technicians.length?'No matching technicians.':'No technicians registered yet.'}/>:<div className="table-scroll"><table className="technicians-table"><thead><tr><th>Technician</th><th>Contact</th><th>Specialization</th><th>Pending jobs</th><th><div className="technician-total-header"><span>Total assigned jobs</span><select aria-label="Filter total assigned jobs by period" value={technicianPeriod} onChange={event=>setTechnicianPeriod(event.target.value)}><option value="all">All time</option><option value="day">Day</option><option value="week">Week</option></select>{technicianPeriod!=='all'&&<><input type="date" aria-label={technicianPeriod==='week'?'Select a date in the week':'Select a day'} value={technicianDate} onChange={event=>setTechnicianDate(event.target.value)}/><span className="technician-filter-note">{technicianDate?(technicianPeriod==='week'?'Scheduled work date · Mon–Sun':'Scheduled work date'):'Select a date'}</span></>}</div></th></tr></thead><tbody>{visibleTechnicians.map(technician=>{const counts=technicianJobCounts(assigned,technician.name);const periodCount=technicianPeriod==='all'?counts.total:technicianJobCounts(periodAssigned,technician.name).total;return <tr key={technician.id} className="technician-table-row" role="button" tabIndex={0} aria-label={`View details for ${technician.name}`} onClick={()=>setSelectedTechnicianId(technician.id)} onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();setSelectedTechnicianId(technician.id);}}}><td><strong>{technician.name}</strong></td><td>{technician.contact||'—'}</td><td>{technician.specialization||'—'}</td><td><span className="technician-job-count pending-count">{counts.pending}</span></td><td><span className="technician-job-count">{technicianPeriod!=='all'&&!technicianDate?'—':periodCount}</span></td></tr>;})}</tbody></table></div>}
   </div>}
   {!readOnly&&screen==='technicians'&&selectedTechnician&&<Overlay title="Technician details" className="technician-detail-overlay" onClose={()=>setSelectedTechnicianId(null)}>
    <div className="technician-detail-hero"><span className="technician-detail-icon"><Wrench size={21} aria-hidden="true"/></span><div><h3>{selectedTechnician.name}</h3><p>Home appliance technician</p></div></div>

@@ -1,3 +1,5 @@
+import { localDateInputValue } from './dateUtils.js';
+
 export const APPLIANCE_STATUSES = ['Pending booking', 'Booked', 'In progress', 'Job completed'];
 
 export function applianceStatus(entry) {
@@ -36,4 +38,19 @@ export function workingWeek(date) {
   day.setDate(day.getDate() + index);
   return day;
  });
+}
+
+export function filterJobsByWorkDate(entries, period, date) {
+ if (period === 'all') return entries;
+ if (!date) return [];
+ if (period === 'day') return entries.filter(entry => entry.workDate === date);
+
+ const selectedDate = new Date(`${date}T12:00:00`);
+ if (period !== 'week' || Number.isNaN(selectedDate.getTime())) return [];
+ const week = workingWeek(selectedDate);
+ const sunday = new Date(week[5]);
+ sunday.setDate(sunday.getDate() + 1);
+ const start = localDateInputValue(week[0]);
+ const end = localDateInputValue(sunday);
+ return entries.filter(entry => entry.workDate && entry.workDate >= start && entry.workDate <= end);
 }

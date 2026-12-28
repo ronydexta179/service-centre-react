@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
-import { applianceAssignmentWarning, applianceStatus, technicianJobCounts, workingWeek } from './applianceUtils.js';
+import { applianceAssignmentWarning, applianceStatus, filterJobsByWorkDate, technicianJobCounts, workingWeek } from './applianceUtils.js';
 import { localDateInputValue } from './dateUtils.js';
 
 test('maps existing appliance statuses without changing saved records', () => {
@@ -36,4 +36,20 @@ test('working-week selector covers Monday through Saturday, including year bound
  assert.deepEqual(workingWeek(new Date(2027, 0, 3)).map(localDateInputValue), [
   '2026-12-28','2026-12-29','2026-12-30','2026-12-31','2027-01-01','2027-01-02',
  ]);
+});
+
+test('filters assigned totals by scheduled work day or Monday–Sunday week', () => {
+ const entries = [
+  {technician:'Jane',workDate:'2026-12-27'},
+  {technician:'Jane',workDate:'2026-12-28',status:'Ready'},
+  {technician:'jane',workDate:'2027-01-03',status:'Booked'},
+  {technician:'Jane',workDate:'2027-01-04'},
+  {technician:'Jane'},
+  {technician:'Other',workDate:'2026-12-28'},
+ ];
+ assert.equal(technicianJobCounts(filterJobsByWorkDate(entries, 'all', ''), 'Jane').total, 5);
+ assert.equal(technicianJobCounts(filterJobsByWorkDate(entries, 'day', '2026-12-28'), 'Jane').total, 1);
+ assert.equal(technicianJobCounts(filterJobsByWorkDate(entries, 'week', '2027-01-03'), 'Jane').total, 2);
+ assert.deepEqual(filterJobsByWorkDate(entries, 'week', ''), []);
+ assert.deepEqual(filterJobsByWorkDate(entries, 'day', ''), []);
 });
