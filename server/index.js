@@ -14,7 +14,7 @@ import jwt from 'jsonwebtoken';
 import { exportGoogleSheetsReport, sheetsExportErrorMessage } from './googleSheetsReport.js';
 import { StoreRepair, StoreRepairCategory } from './storeRepair.js';
 import { CallRecord } from './callRecord.js';
-import { ApplianceTechnician, HomeAppliance, saveApplianceBooking, updateApplianceTechnician } from './homeAppliance.js';
+import { ApplianceTechnician, HomeAppliance, deleteApplianceTechnician, saveApplianceBooking, updateApplianceTechnician } from './homeAppliance.js';
 import { createNumberedRecord, updateNumberedRecord } from './serviceRecordNumbers.js';
 
 dotenv.config({ path: new URL('.env', import.meta.url) });
@@ -691,6 +691,15 @@ app.put('/api/appliance-technicians/:id', route(async (req, res) => {
   io.emit('appliances:changed');
   const { _id, ...data } = result.technician.toObject();
   res.json({ ...data, id: _id.toString(), previousName: result.previousName });
+}));
+app.delete('/api/appliance-technicians/:id', route(async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ error: 'Invalid technician ID.' });
+  if (typeof req.body?.name !== 'string' || !req.body.name.trim()) return res.status(400).json({ error: 'Technician name is required.' });
+  const result = await deleteApplianceTechnician(mongoose, ApplianceTechnician, HomeAppliance, req.params.id, req.body.name);
+  if (!result) return res.status(404).json({ error: 'Technician not found.' });
+  io.emit('appliance-technicians:changed');
+  io.emit('appliances:changed');
+  res.json(result);
 }));
 registerCrudRoutes('/api/appliances', HomeAppliance, ['date', 'item', 'model', 'name', 'contact', 'location', 'issue', 'status', 'technician', 'workDate', 'purchaseDate'], 'appliances:changed', 'Home appliance', {
   createResource: data => saveApplianceBooking(mongoose, ApplianceTechnician, HomeAppliance, data),

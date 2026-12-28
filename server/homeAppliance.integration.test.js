@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import dotenv from 'dotenv';
 import mongoose from 'mongoose';
-import { ApplianceTechnician, HomeAppliance, saveApplianceBooking, updateApplianceTechnician } from './homeAppliance.js';
+import { ApplianceTechnician, HomeAppliance, deleteApplianceTechnician, saveApplianceBooking, updateApplianceTechnician } from './homeAppliance.js';
 
-test('technician renames preserve assignments and serialize concurrent bookings', { skip: process.env.RUN_MONGODB_INTEGRATION !== '1' }, async () => {
+test('technician renames and deletions serialize concurrent bookings', { skip: process.env.RUN_MONGODB_INTEGRATION !== '1' }, async () => {
   dotenv.config({ path: new URL('.env', import.meta.url), quiet: true });
   if (!process.env.MONGODB_URI) throw new Error('MONGODB_URI is required for the integration test.');
   const suffix = randomUUID().replaceAll('-', '');
@@ -38,6 +38,23 @@ test('technician renames preserve assignments and serialize concurrent bookings'
     assert.equal(jobs.length, results[1].status === 'fulfilled' ? 2 : 1);
     assert.ok(jobs.every(job => job.technician === 'Janet'));
     assert.equal((await Technician.findById(technician.id)).normalizedName, 'janet');
+    await Appliance.collection.insertMany([
+      {...base,technician:' janet ',status:'Ready',model:'completed'},
+      {...base,technician:'Janet',status:'In progress',model:'unfinished'},
+      {...base,technician:'Other',status:'Booked',model:'other'},
+    ]);
+    const deletion = await Promise.allSettled([
+      deleteApplianceTechnician(mongoose, Technician, Appliance, technician.id, 'Janet'),
+      saveApplianceBooking(mongoose, Technician, Appliance, {...base,technician:'Janet',model:'concurrent'}),
+    ]);
+    assert.equal(deletion[0].status, 'fulfilled');
+    if (deletion[1].status === 'rejected') assert.equal(deletion[1].reason.statusCode, 400);
+    const remaining = await Appliance.find().lean();
+    assert.ok(remaining.filter(job => job.model !== 'other').every(job => !job.technician && !job.workDate));
+    assert.equal(remaining.find(job => job.model === 'completed').status, 'Job completed');
+    assert.equal(remaining.find(job => job.model === 'unfinished').status, 'Pending booking');
+    assert.equal(remaining.find(job => job.model === 'other').technician, 'Other');
+    assert.equal(await Technician.findById(technician.id), null);
   } finally {
     try {
       for (const name of createdCollections) await mongoose.connection.db.dropCollection(name);

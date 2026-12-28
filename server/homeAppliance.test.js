@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ApplianceTechnician, HomeAppliance, saveApplianceBooking, updateApplianceTechnician, validateApplianceBooking } from './homeAppliance.js';
+import { ApplianceTechnician, HomeAppliance, deleteApplianceTechnician, saveApplianceBooking, updateApplianceTechnician, validateApplianceBooking } from './homeAppliance.js';
 
 const base = {date:'2026-12-27',item:'TV',model:'A',name:'Customer',contact:'0700',location:'Town',issue:'Fault'};
 const find = async name => name === 'jane' ? {name:'Jane'} : null;
@@ -77,4 +77,34 @@ test('booking locks the registered technician before saving an assignment', asyn
   assert.equal(lock[2].session, session);
   assert.equal(result.technician, 'Jane');
   assert.equal(result.status, 'Booked');
+});
+
+test('deleting a technician unassigns jobs and preserves completed statuses in one transaction', async () => {
+  const session = { withTransaction: work => work(), endSession: async () => {} };
+  const technician = {name:'Jane (TV)',deleteOne: async options => assert.equal(options.session, session)};
+  const Technician = {findById: () => ({session: async () => technician})};
+  const updates = [];
+  const Appliance = {
+    find: filter => {
+      assert.equal(filter.technician.$regex, '^\\s*Jane \\(TV\\)\\s*$');
+      return {select: () => ({session: () => ({lean: async () => [
+        {_id:'1',status:'Ready'}, {_id:'2',status:'Job completed'},
+        {_id:'3',status:'In progress'}, {_id:'4'},
+      ]})})};
+    },
+    updateMany: async (...args) => { updates.push(args); },
+  };
+  const result = await deleteApplianceTechnician({startSession: async () => session}, Technician, Appliance, 'id', 'Jane (TV)');
+  assert.deepEqual(result.jobs.map(job => job.status), ['Job completed','Job completed','Pending booking','Pending booking']);
+  assert.deepEqual(updates[0][0].status, {$in:['Ready','Job completed']});
+  assert.deepEqual(updates[0][1].$set, {technician:'',workDate:'',status:'Job completed'});
+  assert.deepEqual(updates[1][0].status, {$nin:['Ready','Job completed']});
+  assert.deepEqual(updates[1][1].$set, {technician:'',workDate:'',status:'Pending booking'});
+  assert.ok(updates.every(update => update[2].session === session));
+});
+
+test('deleting a technician rejects a stale name without changing jobs', async () => {
+  const session = { withTransaction: work => work(), endSession: async () => {} };
+  const Technician = {findById: () => ({session: async () => ({name:'Janet'})})};
+  await assert.rejects(deleteApplianceTechnician({startSession: async () => session}, Technician, {}, 'id', 'Jane'), {statusCode:409});
 });

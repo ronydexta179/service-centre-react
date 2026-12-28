@@ -156,6 +156,7 @@
 @media(max-width:560px){.technicians-panel .table-toolbar{align-items:stretch}.technicians-panel .search-box{width:100%}}
 .technicians-table{min-width:720px}
 .technicians-table th{background:#f5f9f7;color:#6b8278}
+.technicians-table .icon-btn.danger,.technicians-table .icon-btn.danger:hover{color:#b84e46}
 .technician-total-filter{display:flex;align-items:center;flex-wrap:wrap;gap:8px;color:#718093;font-size:11px}
 .technician-total-filter label{display:flex;align-items:center;gap:8px}
 .technician-total-filter select,.technician-total-filter input{max-width:100%;border:1px solid #dfe6eb;border-radius:5px;padding:6px;color:#4d6073;background:#fff;font-size:11px}

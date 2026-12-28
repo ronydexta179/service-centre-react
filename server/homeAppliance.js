@@ -72,6 +72,11 @@ async function inTransaction(mongooseInstance, work) {
   }
 }
 
+function technicianAssignmentFilter(name) {
+  const escapedName = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return { technician: { $regex: `^\\s*${escapedName}\\s*$`, $options: 'i' } };
+}
+
 export async function saveApplianceBooking(mongooseInstance, Technician, Appliance, data, id) {
   return inTransaction(mongooseInstance, async session => {
     const record = id ? await Appliance.findById(id).session(session) : new Appliance(data);
@@ -92,13 +97,37 @@ export async function updateApplianceTechnician(mongooseInstance, Technician, Ap
     technician.set({ ...fields, normalizedName: fields.name.toLowerCase() });
     await technician.save({ session });
     if (oldName !== technician.name) {
-      const escapedName = oldName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       await Appliance.updateMany(
-        { technician: { $regex: `^\\s*${escapedName}\\s*$`, $options: 'i' } },
+        technicianAssignmentFilter(oldName),
         { $set: { technician: technician.name } },
         { session, timestamps: false },
       );
     }
     return { technician, previousName: oldName };
+  });
+}
+
+export async function deleteApplianceTechnician(mongooseInstance, Technician, Appliance, id, expectedName) {
+  return inTransaction(mongooseInstance, async session => {
+    const technician = await Technician.findById(id).session(session);
+    if (!technician) return null;
+    if (technician.name !== expectedName) throw Object.assign(new Error('Technician changed. Refresh the list and try again.'), { statusCode: 409 });
+    await technician.deleteOne({ session });
+    const filter = technicianAssignmentFilter(technician.name);
+    const jobs = await Appliance.find(filter).select('_id status').session(session).lean();
+    await Appliance.updateMany(
+      { ...filter, status: { $in: ['Ready', 'Job completed'] } },
+      { $set: { technician: '', workDate: '', status: 'Job completed' } },
+      { session, timestamps: false },
+    );
+    await Appliance.updateMany(
+      { ...filter, status: { $nin: ['Ready', 'Job completed'] } },
+      { $set: { technician: '', workDate: '', status: 'Pending booking' } },
+      { session, timestamps: false },
+    );
+    return {
+      name: technician.name,
+      jobs: jobs.map(job => ({ id: job._id.toString(), status: ['Ready', 'Job completed'].includes(job.status) ? 'Job completed' : 'Pending booking' })),
+    };
   });
 }
