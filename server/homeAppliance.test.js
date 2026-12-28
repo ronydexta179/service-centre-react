@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import mongoose from 'mongoose';
 import { ApplianceTechnician, HomeAppliance, deleteApplianceTechnician, saveApplianceBooking, updateApplianceTechnician, validateApplianceBooking } from './homeAppliance.js';
 
 const base = {date:'2026-12-27',item:'TV',model:'A',name:'Customer',contact:'0700',location:'Town',issue:'Fault'};
@@ -59,6 +60,7 @@ test('renaming a technician updates matching assignments in the same transaction
   assert.equal(result.previousName, 'Jane (TV)');
   assert.equal(migration[0].technician.$regex, '^\\s*Jane \\(TV\\)\\s*$');
   assert.equal(migration[0].technician.$options, 'i');
+  assert.deepEqual(migration[0].technicianArchived, {$ne:true});
   assert.deepEqual(migration[1], {$set:{technician:'Janet'}});
   assert.equal(migration[2].session, session);
 });
@@ -79,32 +81,76 @@ test('booking locks the registered technician before saving an assignment', asyn
   assert.equal(result.status, 'Booked');
 });
 
-test('deleting a technician unassigns jobs and preserves completed statuses in one transaction', async () => {
+test('deleting a technician preserves completed jobs and reassigns ongoing jobs atomically', async () => {
   const session = { withTransaction: work => work(), endSession: async () => {} };
   const technician = {name:'Jane (TV)',deleteOne: async options => assert.equal(options.session, session)};
-  const Technician = {findById: () => ({session: async () => technician})};
+  const replacementId = new mongoose.Types.ObjectId().toString();
+  const ongoingId = new mongoose.Types.ObjectId().toString();
+  const Technician = {
+    findById: () => ({session: async () => technician}),
+    findOneAndUpdate: async (filter, update, options) => {
+      assert.equal(String(filter._id), replacementId);
+      assert.deepEqual(update, {$inc:{assignmentRevision:1}});
+      assert.equal(options.session, session);
+      return {name:'Other'};
+    },
+  };
   const updates = [];
   const Appliance = {
     find: filter => {
       assert.equal(filter.technician.$regex, '^\\s*Jane \\(TV\\)\\s*$');
       return {select: () => ({session: () => ({lean: async () => [
         {_id:'1',status:'Ready'}, {_id:'2',status:'Job completed'},
-        {_id:'3',status:'In progress'}, {_id:'4'},
+        {_id:ongoingId,status:'Waiting-Spare'}, {_id:'4',status:'Booked'},
       ]})})};
     },
     updateMany: async (...args) => { updates.push(args); },
+    updateOne: async (...args) => { updates.push(args); },
   };
-  const result = await deleteApplianceTechnician({startSession: async () => session}, Technician, Appliance, 'id', 'Jane (TV)');
-  assert.deepEqual(result.jobs.map(job => job.status), ['Job completed','Job completed','Pending booking','Pending booking']);
+  const db = {startSession: async () => session,isValidObjectId: mongoose.isValidObjectId};
+  const result = await deleteApplianceTechnician(db, Technician, Appliance, 'id', 'Jane (TV)', [{jobId:ongoingId,technicianId:replacementId,workDate:'2026-12-28'}]);
+  assert.deepEqual(result.jobs[0], {id:'1',technicianArchived:true});
+  assert.deepEqual(result.jobs[1], {id:'2',technicianArchived:true});
+  assert.deepEqual(result.jobs[2], {id:ongoingId,technician:'Other',workDate:'2026-12-28',status:'In progress',technicianArchived:false});
+  assert.equal(result.jobs[3].status, 'Pending booking');
   assert.deepEqual(updates[0][0].status, {$in:['Ready','Job completed']});
-  assert.deepEqual(updates[0][1].$set, {technician:'',workDate:'',status:'Job completed'});
-  assert.deepEqual(updates[1][0].status, {$nin:['Ready','Job completed']});
+  assert.deepEqual(updates[0][1].$set, {technicianArchived:true});
+  assert.deepEqual(updates[1][0].status, {$nin:['Ready','Job completed','In progress','Waiting-Spare']});
   assert.deepEqual(updates[1][1].$set, {technician:'',workDate:'',status:'Pending booking'});
+  assert.deepEqual(updates[2][1].$set, {technician:'Other',workDate:'2026-12-28',status:'In progress'});
   assert.ok(updates.every(update => update[2].session === session));
 });
 
 test('deleting a technician rejects a stale name without changing jobs', async () => {
   const session = { withTransaction: work => work(), endSession: async () => {} };
   const Technician = {findById: () => ({session: async () => ({name:'Janet'})})};
-  await assert.rejects(deleteApplianceTechnician({startSession: async () => session}, Technician, {}, 'id', 'Jane'), {statusCode:409});
+  await assert.rejects(deleteApplianceTechnician({startSession: async () => session,isValidObjectId:mongoose.isValidObjectId}, Technician, {}, 'id', 'Jane', []), {statusCode:409});
+});
+
+test('deleting a technician requires a replacement for every ongoing job', async () => {
+  const session = { withTransaction: work => work(), endSession: async () => {} };
+  const Technician = {findById: () => ({session: async () => ({name:'Jane'})})};
+  const Appliance = {find: () => ({select: () => ({session: () => ({lean: async () => [{_id:'1',status:'In progress'}]})})})};
+  const db = {startSession: async () => session,isValidObjectId:mongoose.isValidObjectId};
+  await assert.rejects(deleteApplianceTechnician(db, Technician, Appliance, 'id', 'Jane', []), {statusCode:409});
+  await assert.rejects(deleteApplianceTechnician(db, Technician, Appliance, 'id', 'Jane', [{jobId:'bad',technicianId:'bad',workDate:''}]), {statusCode:400});
+});
+
+test('completed historical assignments can be edited without re-registering the technician', async () => {
+  const session = { withTransaction: work => work(), endSession: async () => {} };
+  const record = new HomeAppliance({...base,status:'Job completed',technician:'Jane',technicianArchived:true});
+  record.save = async () => record;
+  const Appliance = {findById: () => ({session: async () => record})};
+  const saved = await saveApplianceBooking({startSession: async () => session}, {}, Appliance, {issue:'Updated',technician:'Jane',status:'Job completed'}, 'id');
+  assert.equal(saved.technician, 'Jane');
+  assert.equal(saved.technicianArchived, true);
+  assert.equal(saved.issue, 'Updated');
+});
+
+test('reopening a historical assignment requires a registered technician', async () => {
+  const session = { withTransaction: work => work(), endSession: async () => {} };
+  const record = new HomeAppliance({...base,status:'Job completed',technician:'Jane',technicianArchived:true});
+  const Appliance = {findById: () => ({session: async () => record})};
+  const Technician = {findOneAndUpdate: async () => null};
+  await assert.rejects(saveApplianceBooking({startSession: async () => session}, Technician, Appliance, {status:'In progress'}, 'id'), /not in the technician register/);
 });

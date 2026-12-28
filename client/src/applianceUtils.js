@@ -15,7 +15,7 @@ export function technicianKey(name) {
 
 export function technicianJobCounts(entries, name) {
  const key = technicianKey(name);
- const assigned = key ? entries.filter(entry => technicianKey(entry.technician) === key) : [];
+ const assigned = key ? entries.filter(entry => !entry.technicianArchived && technicianKey(entry.technician) === key) : [];
  return {
   pending: assigned.filter(entry => ['Booked', 'In progress'].includes(applianceStatus(entry))).length,
   total: assigned.length,
@@ -25,6 +25,7 @@ export function technicianJobCounts(entries, name) {
 export function applianceAssignmentWarning(entry, technicians) {
  const name = technicianKey(entry.technician);
  if (!name) return '';
+ if (entry.technicianArchived && applianceStatus(entry) === 'Job completed') return '';
  if (!technicians.some(technician => technicianKey(technician.name) === name)) return `Technician "${entry.technician}" is not in the technician register.`;
  if (!entry.workDate) return 'A work date is needed for this assignment.';
  return '';

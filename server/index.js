@@ -695,7 +695,7 @@ app.put('/api/appliance-technicians/:id', route(async (req, res) => {
 app.delete('/api/appliance-technicians/:id', route(async (req, res) => {
   if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ error: 'Invalid technician ID.' });
   if (typeof req.body?.name !== 'string' || !req.body.name.trim()) return res.status(400).json({ error: 'Technician name is required.' });
-  const result = await deleteApplianceTechnician(mongoose, ApplianceTechnician, HomeAppliance, req.params.id, req.body.name);
+  const result = await deleteApplianceTechnician(mongoose, ApplianceTechnician, HomeAppliance, req.params.id, req.body.name, req.body.reassignments);
   if (!result) return res.status(404).json({ error: 'Technician not found.' });
   io.emit('appliance-technicians:changed');
   io.emit('appliances:changed');

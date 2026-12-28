@@ -32,6 +32,12 @@ test('counts each technician’s pending and total assigned jobs, including lega
  assert.deepEqual(technicianJobCounts(entries, ''), {pending:0,total:0});
 });
 
+test('historical assignments do not warn or count for a re-registered technician', () => {
+ const historical = {technician:'Jane',technicianArchived:true,status:'Ready',workDate:'2026-12-28'};
+ assert.equal(applianceAssignmentWarning(historical, []), '');
+ assert.deepEqual(technicianJobCounts([historical,{technician:'Jane',status:'Booked'}], 'Jane'), {pending:1,total:1});
+});
+
 test('working-week selector covers Monday through Saturday, including year boundaries', () => {
  assert.deepEqual(workingWeek(new Date(2027, 0, 3)).map(localDateInputValue), [
   '2026-12-28','2026-12-29','2026-12-30','2026-12-31','2027-01-01','2027-01-02',

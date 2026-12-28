@@ -510,7 +510,7 @@ function App(){
    if(path==='/api/appliances')updateEntries(setAppliances);
    if(path==='/api/appliance-technicians'){
     updateEntries(setApplianceTechnicians);
-    if(id&&previousName&&previousName!==saved.name)setAppliances(current=>current.map(entry=>technicianKey(entry.technician)===technicianKey(previousName)?{...entry,technician:saved.name}:entry));
+    if(id&&previousName&&previousName!==saved.name)setAppliances(current=>current.map(entry=>!entry.technicianArchived&&technicianKey(entry.technician)===technicianKey(previousName)?{...entry,technician:saved.name}:entry));
    }
    if(path==='/api/store-repairs')updateEntries(setStoreRepairs);
    if(path==='/api/receive-notes')updateEntries(setReceiveNotes);
@@ -544,14 +544,13 @@ function App(){
    return true;
   }catch(e){notify(`Could not delete ${label.toLowerCase()}: ${e.message}`,'error');return false;}
  };
- const removeTechnician=async technician=>{
-  if(!await confirmDelete(`Delete ${technician.name}? Assigned jobs will be unassigned and their work dates cleared. Unfinished jobs return to Pending booking; completed jobs remain completed.`))return false;
+ const removeTechnician=async (technician,reassignments)=>{
   try{
-   const result=await apiRequest(user,`/api/appliance-technicians/${technician.id}`,{method:'DELETE',body:{name:technician.name}});
-   const jobs=new Map(result.jobs.map(job=>[job.id,job.status]));
+   const result=await apiRequest(user,`/api/appliance-technicians/${technician.id}`,{method:'DELETE',body:{name:technician.name,reassignments}});
+   const jobs=new Map(result.jobs.map(({id,...changes})=>[id,changes]));
    setApplianceTechnicians(current=>current.filter(entry=>entry.id!==technician.id));
-   setAppliances(current=>current.map(entry=>jobs.has(entry.id)&&technicianKey(entry.technician)===technicianKey(result.name)?{...entry,technician:'',workDate:'',status:jobs.get(entry.id)}:entry));
-   notify(`Technician deleted. ${result.jobs.length} job(s) unassigned.`);
+   setAppliances(current=>current.map(entry=>jobs.has(entry.id)&&!entry.technicianArchived&&technicianKey(entry.technician)===technicianKey(result.name)?{...entry,...jobs.get(entry.id)}:entry));
+   notify('Technician deleted and jobs updated.');
    return true;
   }catch(e){notify(`Could not delete technician: ${e.message}`,'error');return false;}
  };
@@ -1256,14 +1255,16 @@ function LabelScanButton({onResult}){
 }
 function Field({label,wide,children}){return <label className={`field ${wide?'wide':''}`}><span>{label}</span>{children}</label>}
 
-function Overlay({title,onClose,children,className=''}){
+function Overlay({title,onClose,children,className='',disableClose=false}){
  const onCloseRef=useRef(onClose);
+ const disableCloseRef=useRef(disableClose);
  const closeTimer=useRef(null);
  const closingRef=useRef(false);
  const [closing,setClosing]=useState(false);
  onCloseRef.current=onClose;
+ disableCloseRef.current=disableClose;
  const handleClose=()=>{
-  if(closingRef.current)return;
+  if(closingRef.current||disableCloseRef.current)return;
   closingRef.current=true;
   setClosing(true);
   closeTimer.current=window.setTimeout(()=>onCloseRef.current(),window.matchMedia('(prefers-reduced-motion: reduce)').matches?0:300);
@@ -1277,7 +1278,7 @@ function Overlay({title,onClose,children,className=''}){
  },[]);
  return <div className="overlay-backdrop" onMouseDown={event=>{if(event.target===event.currentTarget)handleClose();}}>
   <section className={`overlay-card ${closing?'is-closing':''} ${className}`} role="dialog" aria-modal="true" aria-label={title}>
-   <div className="overlay-header"><h2>{title}</h2><button type="button" className="icon-btn" aria-label="Close dialog" onClick={handleClose}><X size={19}/></button></div>
+   <div className="overlay-header"><h2>{title}</h2><button type="button" className="icon-btn" aria-label="Close dialog" disabled={disableClose} onClick={handleClose}><X size={19}/></button></div>
    {children}
   </section>
  </div>
@@ -1507,6 +1508,8 @@ function AppliancesPage({entries,technicians=[],itemTypes,onCreateItemType,onDel
  const [technicianForm,setTechnicianForm]=useState({name:'',contact:'',specialization:''});
  const [editingTechnicianId,setEditingTechnicianId]=useState(null);
  const [deletingTechnicianId,setDeletingTechnicianId]=useState(null);
+ const [technicianToDelete,setTechnicianToDelete]=useState(null);
+ const [jobReassignments,setJobReassignments]=useState([]);
  const [showTechnicianForm,setShowTechnicianForm]=useState(false);
  const [selectedTechnicianId,setSelectedTechnicianId]=useState(null);
  const [workDay,setWorkDay]=useState(()=>localDateInputValue(workingWeek(new Date())[new Date().getDay()===0?0:new Date().getDay()-1]));
@@ -1518,11 +1521,11 @@ function AppliancesPage({entries,technicians=[],itemTypes,onCreateItemType,onDel
  const [technicianPeriod,setTechnicianPeriod]=useState('all');
  const [technicianDate,setTechnicianDate]=useState(()=>localDateInputValue(new Date()));
  const term=search.trim().toLowerCase();
- const selectedEntries=readOnly||screen==='records'?entries:screen==='pending'?entries.filter(entry=>!String(entry.technician||'').trim()):entries.filter(entry=>String(entry.technician||'').trim()&&(!dispatchDate||entry.workDate===dispatchDate));
+ const selectedEntries=readOnly||screen==='records'?entries:screen==='pending'?entries.filter(entry=>!String(entry.technician||'').trim()):entries.filter(entry=>!entry.technicianArchived&&String(entry.technician||'').trim()&&(!dispatchDate||entry.workDate===dispatchDate));
  const visibleEntries=selectedEntries.filter(entry=>!term||[entry.date,entry.item,entry.model,entry.name,entry.contact,entry.location,entry.issue,applianceStatus(entry),entry.technician,entry.workDate,entry.purchaseDate].some(value=>String(value??'').toLowerCase().includes(term)));
  const sortDate=entry=>screen==='dispatch'&&!readOnly?entry.workDate||'':entry.date||'';
  const sortedEntries=[...visibleEntries].sort((a,b)=>sort==='oldest'?sortDate(a).localeCompare(sortDate(b)):sortDate(b).localeCompare(sortDate(a)));
- const assigned=entries.filter(entry=>String(entry.technician||'').trim());
+ const assigned=entries.filter(entry=>!entry.technicianArchived&&String(entry.technician||'').trim());
  const periodAssigned=filterJobsByWorkDate(assigned,technicianPeriod,technicianDate);
  const selectedTechnician=technicians.find(technician=>technician.id===selectedTechnicianId);
  const technicianJobs=selectedTechnician?assigned.filter(entry=>technicianKey(entry.technician)===technicianKey(selectedTechnician.name)):[];
@@ -1534,7 +1537,8 @@ function AppliancesPage({entries,technicians=[],itemTypes,onCreateItemType,onDel
  const changeTechnician=value=>setForm(current=>({...current,technician:value,workDate:value?current.workDate:'',status:value?(current.status==='In progress'||current.status==='Job completed'?current.status:'Booked'):'Pending booking'}));
  const closeTechnicianForm=()=>{setShowTechnicianForm(false);setEditingTechnicianId(null);setTechnicianForm({name:'',contact:'',specialization:''});};
  const editTechnician=technician=>{setTechnicianForm({name:technician.name,contact:technician.contact||'',specialization:technician.specialization||''});setEditingTechnicianId(technician.id);setShowTechnicianForm(true);};
- const deleteTechnician=async technician=>{setDeletingTechnicianId(technician.id);try{await onDeleteTechnician(technician);}finally{setDeletingTechnicianId(null);}};
+ const openTechnicianDelete=technician=>{setTechnicianToDelete(technician);setJobReassignments(assigned.filter(job=>technicianKey(job.technician)===technicianKey(technician.name)&&applianceStatus(job)==='In progress').map(job=>({jobId:job.id,technicianId:'',workDate:job.workDate||'',name:job.name,item:job.item,model:job.model})));};
+ const deleteTechnician=async event=>{event.preventDefault();setDeletingTechnicianId(technicianToDelete.id);try{const saved=await onDeleteTechnician(technicianToDelete,jobReassignments.map(({jobId,technicianId,workDate})=>({jobId,technicianId,workDate})));if(saved)setTechnicianToDelete(null);}finally{setDeletingTechnicianId(null);}};
  const openTechnicians=()=>{setSearch('');setScreen('technicians');};
  const submit=async(event)=>{
   event.preventDefault();
@@ -1552,9 +1556,11 @@ function AppliancesPage({entries,technicians=[],itemTypes,onCreateItemType,onDel
  };
  const edit=entry=>{
   setEditingId(entry.id);
-  const matchingTechnician=technicians.find(technician=>technicianKey(technician.name)===technicianKey(entry.technician));
+  const matchingTechnician=!entry.technicianArchived&&technicians.find(technician=>technicianKey(technician.name)===technicianKey(entry.technician));
   setForm({date:entry.date,item:entry.item,model:entry.model,name:entry.name,contact:entry.contact,location:entry.location,issue:entry.issue,status:applianceStatus(entry),technician:matchingTechnician?.name||entry.technician||'',workDate:entry.workDate||'',purchaseDate:entry.purchaseDate||''});
  };
+ const editingEntry=editingId?entries.find(entry=>entry.id===editingId):null;
+ const archivedAssignment=editingEntry?.technicianArchived&&technicianKey(form.technician)===technicianKey(editingEntry.technician)&&form.status==='Job completed';
  const technicianExists=technicians.some(technician=>technicianKey(technician.name)===technicianKey(form.technician));
  const moveWeek=amount=>{const day=new Date(`${workDay}T12:00:00`);day.setDate(day.getDate()+amount*7);setWorkDay(localDateInputValue(day));};
  const formElement=<form className="panel data-form" onSubmit={submit}>
@@ -1567,12 +1573,12 @@ function AppliancesPage({entries,technicians=[],itemTypes,onCreateItemType,onDel
    <Field label="Contact *"><input required value={form.contact} onChange={event=>change('contact',event.target.value)} placeholder="Phone number"/></Field>
    <Field label="Location *"><input required value={form.location} onChange={event=>change('location',event.target.value)} placeholder="Customer location"/></Field>
    <Field label="Issue *" wide><textarea required rows="3" value={form.issue} onChange={event=>change('issue',event.target.value)} placeholder="Describe the issue…"/></Field>
-   <Field label="Technician"><select value={form.technician} onChange={event=>changeTechnician(event.target.value)}><option value="">Not assigned</option>{form.technician&&!technicianExists&&<option value={form.technician}>{form.technician} (not registered)</option>}{technicians.map(technician=><option key={technician.id} value={technician.name}>{technician.name}</option>)}</select></Field>
-   {form.technician&&<Field label="Scheduled work date *"><input type="date" required value={form.workDate} onChange={event=>change('workDate',event.target.value)}/></Field>}
+   <Field label="Technician"><select value={form.technician} onChange={event=>changeTechnician(event.target.value)}><option value="">Not assigned</option>{form.technician&&(archivedAssignment||!technicianExists)&&<option value={form.technician}>{form.technician} ({archivedAssignment?'former technician':'not registered'})</option>}{technicians.filter(technician=>!archivedAssignment||technicianKey(technician.name)!==technicianKey(form.technician)).map(technician=><option key={technician.id} value={technician.name}>{technician.name}</option>)}</select></Field>
+   {form.technician&&<Field label={archivedAssignment?'Scheduled work date':'Scheduled work date *'}><input type="date" required={!archivedAssignment} value={form.workDate} onChange={event=>change('workDate',event.target.value)}/></Field>}
    {editingId&&<Field label="Work status *"><select required value={form.status} onChange={event=>change('status',event.target.value)}>{APPLIANCE_STATUSES.filter(status=>form.technician?status!=='Pending booking':status!=='Booked').map(status=><option key={status} value={status}>{status}</option>)}</select></Field>}
    <Field label="Date of purchase"><input type="date" value={form.purchaseDate} onChange={event=>change('purchaseDate',event.target.value)}/></Field>
   </div>
-  {form.technician&&!technicianExists&&<p className="error" role="alert">This technician is not registered. Add the technician or choose a registered technician before saving.</p>}
+  {form.technician&&!technicianExists&&!archivedAssignment&&<p className="error" role="alert">This technician is not registered. Add the technician or choose a registered technician before saving.</p>}
   <div className="form-actions"><span className="muted tiny">A technician is optional; assigning one requires a work date.</span><div className="data-form-actions">{editingId&&<button className="secondary" type="button" onClick={reset}>Cancel</button>}<button className="primary" disabled={busy}>{busy?'Saving…':editingId?'Save changes':'Add appliance'}</button></div></div>
  </form>;
  const screenTitle={overview:'Home appliances',register:'Register a home appliance',technicians:'Technicians',dispatch:'Dispatch',pending:'Pending jobs',records:'Appliance records'}[screen];
@@ -1604,9 +1610,17 @@ function AppliancesPage({entries,technicians=[],itemTypes,onCreateItemType,onDel
   </Overlay>}
   {!readOnly&&screen==='register'&&!editingId&&formElement}
   {!readOnly&&editingId&&<Overlay title="Edit home appliance" onClose={reset}>{formElement}</Overlay>}
+  {!readOnly&&technicianToDelete&&<Overlay title="Delete technician" className="technician-delete-overlay" disableClose={!!deletingTechnicianId} onClose={()=>setTechnicianToDelete(null)}>
+   <form onSubmit={deleteTechnician}>
+    <p className="muted">Delete {technicianToDelete.name}? Completed jobs keep their technician and work date. Other unfinished jobs become unassigned. Assign each in-progress job to another technician before deleting.</p>
+    {jobReassignments.length>0&&<div className="technician-reassign-list">{jobReassignments.map((job,index)=><div className="technician-reassign-job" key={job.jobId}><strong>{job.name} · {job.item} {job.model}</strong><Field label="Replacement technician *"><select required value={job.technicianId} onChange={event=>setJobReassignments(current=>current.map((item,i)=>i===index?{...item,technicianId:event.target.value}:item))}><option value="">Choose a technician</option>{technicians.filter(technician=>technician.id!==technicianToDelete.id).map(technician=><option key={technician.id} value={technician.id}>{technician.name}</option>)}</select></Field><Field label="Scheduled work date *"><input type="date" required value={job.workDate} onChange={event=>setJobReassignments(current=>current.map((item,i)=>i===index?{...item,workDate:event.target.value}:item))}/></Field></div>)}</div>}
+    {jobReassignments.length>0&&technicians.length<2&&<p className="error" role="alert">Add another technician before deleting this technician.</p>}
+    <div className="delete-confirmation-actions"><button type="button" className="secondary" disabled={!!deletingTechnicianId} onClick={()=>setTechnicianToDelete(null)}>Cancel</button><button type="submit" className="secondary danger-action" disabled={!!deletingTechnicianId||(jobReassignments.length>0&&technicians.length<2)}>{deletingTechnicianId?'Deleting…':'Delete technician'}</button></div>
+   </form>
+  </Overlay>}
   {!readOnly&&screen==='technicians'&&<div className="panel table-panel technicians-panel">
    <div className="table-toolbar"><label className="search-box"><Search size={16}/><input type="search" aria-label="Search technicians" placeholder="Search name, contact or specialization…" value={search} onChange={event=>setSearch(event.target.value)}/></label><div className="technician-total-filter"><label>Assigned jobs <select aria-label="Filter total assigned jobs by period" value={technicianPeriod} onChange={event=>setTechnicianPeriod(event.target.value)}><option value="all">All time</option><option value="day">Day</option><option value="week">Week</option></select></label>{technicianPeriod!=='all'&&<><input type="date" aria-label={technicianPeriod==='week'?'Select a date in the week':'Select a day'} value={technicianDate} onChange={event=>setTechnicianDate(event.target.value)}/><span className="technician-filter-note">{technicianDate?(technicianPeriod==='week'?'Scheduled work date · Mon–Sun':'Scheduled work date'):'Select a date'}</span></>}</div><span className="muted">{visibleTechnicians.length} of {technicians.length} technicians</span></div>
-   {visibleTechnicians.length===0?<Empty text={technicians.length?'No matching technicians.':'No technicians registered yet.'}/>:<div className="table-scroll"><table className="technicians-table"><thead><tr><th>Technician</th><th>Contact</th><th>Specialization</th><th>Pending jobs</th><th>Total assigned jobs</th><th>Actions</th></tr></thead><tbody>{visibleTechnicians.map(technician=>{const counts=technicianJobCounts(assigned,technician.name);const periodCount=technicianPeriod==='all'?counts.total:technicianJobCounts(periodAssigned,technician.name).total;return <tr key={technician.id} className="technician-table-row" role="button" tabIndex={0} aria-label={`View details for ${technician.name}`} onClick={()=>setSelectedTechnicianId(technician.id)} onKeyDown={event=>{if(event.target===event.currentTarget&&(event.key==='Enter'||event.key===' ')){event.preventDefault();setSelectedTechnicianId(technician.id);}}}><td><strong>{technician.name}</strong></td><td>{technician.contact||'—'}</td><td>{technician.specialization||'—'}</td><td><span className="technician-job-count pending-count">{counts.pending}</span></td><td><span className="technician-job-count">{technicianPeriod!=='all'&&!technicianDate?'—':periodCount}</span></td><td><div className="action-buttons"><button type="button" className="icon-btn" title="Edit technician" aria-label={`Edit ${technician.name}`} disabled={!!deletingTechnicianId} onClick={event=>{event.stopPropagation();editTechnician(technician);}}><Pencil size={16} aria-hidden="true"/></button><button type="button" className="icon-btn danger" title="Delete technician" aria-label={`Delete ${technician.name}`} disabled={!!deletingTechnicianId} onClick={event=>{event.stopPropagation();deleteTechnician(technician);}}><Trash2 size={16} aria-hidden="true"/></button></div></td></tr>;})}</tbody></table></div>}
+   {visibleTechnicians.length===0?<Empty text={technicians.length?'No matching technicians.':'No technicians registered yet.'}/>:<div className="table-scroll"><table className="technicians-table"><thead><tr><th>Technician</th><th>Contact</th><th>Specialization</th><th>Pending jobs</th><th>Total assigned jobs</th><th>Actions</th></tr></thead><tbody>{visibleTechnicians.map(technician=>{const counts=technicianJobCounts(assigned,technician.name);const periodCount=technicianPeriod==='all'?counts.total:technicianJobCounts(periodAssigned,technician.name).total;return <tr key={technician.id} className="technician-table-row" role="button" tabIndex={0} aria-label={`View details for ${technician.name}`} onClick={()=>setSelectedTechnicianId(technician.id)} onKeyDown={event=>{if(event.target===event.currentTarget&&(event.key==='Enter'||event.key===' ')){event.preventDefault();setSelectedTechnicianId(technician.id);}}}><td><strong>{technician.name}</strong></td><td>{technician.contact||'—'}</td><td>{technician.specialization||'—'}</td><td><span className="technician-job-count pending-count">{counts.pending}</span></td><td><span className="technician-job-count">{technicianPeriod!=='all'&&!technicianDate?'—':periodCount}</span></td><td><div className="action-buttons"><button type="button" className="icon-btn" title="Edit technician" aria-label={`Edit ${technician.name}`} disabled={!!deletingTechnicianId} onClick={event=>{event.stopPropagation();editTechnician(technician);}}><Pencil size={16} aria-hidden="true"/></button><button type="button" className="icon-btn danger" title="Delete technician" aria-label={`Delete ${technician.name}`} disabled={!!deletingTechnicianId} onClick={event=>{event.stopPropagation();openTechnicianDelete(technician);}}><Trash2 size={16} aria-hidden="true"/></button></div></td></tr>;})}</tbody></table></div>}
   </div>}
   {!readOnly&&screen==='technicians'&&selectedTechnician&&<Overlay title="Technician details" className="technician-detail-overlay" onClose={()=>setSelectedTechnicianId(null)}>
    <div className="technician-detail-hero"><span className="technician-detail-icon"><Wrench size={21} aria-hidden="true"/></span><div><h3>{selectedTechnician.name}</h3><p>Home appliance technician</p></div></div>

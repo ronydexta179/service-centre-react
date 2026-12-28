@@ -34,6 +34,7 @@ const homeApplianceSchema = new mongoose.Schema({
   issue: { type: String, required: true, trim: true },
   status: { type: String, enum: ['Pending', 'Ready', 'Waiting-Spare', 'Pending booking', 'Booked', 'In progress', 'Job completed'], default: 'Pending booking' },
   technician: { type: String, default: '', trim: true },
+  technicianArchived: { type: Boolean, default: false },
   workDate: dateField,
   purchaseDate: {
     type: String,
@@ -74,14 +75,20 @@ async function inTransaction(mongooseInstance, work) {
 
 function technicianAssignmentFilter(name) {
   const escapedName = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return { technician: { $regex: `^\\s*${escapedName}\\s*$`, $options: 'i' } };
+  return { technician: { $regex: `^\\s*${escapedName}\\s*$`, $options: 'i' }, technicianArchived: { $ne: true } };
 }
 
 export async function saveApplianceBooking(mongooseInstance, Technician, Appliance, data, id) {
   return inTransaction(mongooseInstance, async session => {
     const record = id ? await Appliance.findById(id).session(session) : new Appliance(data);
     if (!record) return null;
+    const archivedName = record.technicianArchived ? record.technician : '';
     if (id) record.set(data);
+    if (archivedName && String(record.technician || '').trim().toLowerCase() === archivedName.trim().toLowerCase() && ['Ready', 'Job completed'].includes(record.status)) {
+      record.technician = archivedName;
+      return record.save({ session });
+    }
+    record.technicianArchived = false;
     await validateApplianceBooking(record, normalizedName => Technician.findOneAndUpdate(
       { normalizedName }, { $inc: { assignmentRevision: 1 } }, { session, returnDocument: 'after' },
     ));
@@ -107,27 +114,63 @@ export async function updateApplianceTechnician(mongooseInstance, Technician, Ap
   });
 }
 
-export async function deleteApplianceTechnician(mongooseInstance, Technician, Appliance, id, expectedName) {
+export async function deleteApplianceTechnician(mongooseInstance, Technician, Appliance, id, expectedName, reassignments) {
+  if (!Array.isArray(reassignments)) throw Object.assign(new Error('Job reassignments are required.'), { statusCode: 400 });
+  const selections = new Map();
+  for (const selection of reassignments) {
+    if (!selection || typeof selection.jobId !== 'string' || typeof selection.technicianId !== 'string' ||
+        !mongooseInstance.isValidObjectId(selection.jobId) || !mongooseInstance.isValidObjectId(selection.technicianId) ||
+        typeof selection.workDate !== 'string' || !selection.workDate || !dateField.validate.validator(selection.workDate) ||
+        String(selection.technicianId) === String(id) || selections.has(String(selection.jobId))) {
+      throw Object.assign(new Error('Each ongoing job needs a valid replacement technician and work date.'), { statusCode: 400 });
+    }
+    selections.set(String(selection.jobId), selection);
+  }
   return inTransaction(mongooseInstance, async session => {
     const technician = await Technician.findById(id).session(session);
     if (!technician) return null;
     if (technician.name !== expectedName) throw Object.assign(new Error('Technician changed. Refresh the list and try again.'), { statusCode: 409 });
-    await technician.deleteOne({ session });
     const filter = technicianAssignmentFilter(technician.name);
-    const jobs = await Appliance.find(filter).select('_id status').session(session).lean();
+    const jobs = await Appliance.find(filter).select('_id status technician workDate').session(session).lean();
+    const ongoing = jobs.filter(job => ['In progress', 'Waiting-Spare'].includes(job.status));
+    if (ongoing.length !== selections.size || ongoing.some(job => !selections.has(String(job._id)))) {
+      throw Object.assign(new Error('Ongoing jobs changed. Close this dialog and try again.'), { statusCode: 409 });
+    }
+    await technician.deleteOne({ session });
+    const replacements = new Map();
+    for (const technicianId of [...new Set([...selections.values()].map(item => String(item.technicianId)))].sort()) {
+      const replacement = await Technician.findOneAndUpdate(
+        { _id: technicianId }, { $inc: { assignmentRevision: 1 } }, { session, returnDocument: 'after' },
+      );
+      if (!replacement) throw Object.assign(new Error('A replacement technician is no longer available. Close this dialog and try again.'), { statusCode: 409 });
+      replacements.set(technicianId, replacement.name);
+    }
     await Appliance.updateMany(
       { ...filter, status: { $in: ['Ready', 'Job completed'] } },
-      { $set: { technician: '', workDate: '', status: 'Job completed' } },
+      { $set: { technicianArchived: true } },
       { session, timestamps: false },
     );
     await Appliance.updateMany(
-      { ...filter, status: { $nin: ['Ready', 'Job completed'] } },
+      { ...filter, status: { $nin: ['Ready', 'Job completed', 'In progress', 'Waiting-Spare'] } },
       { $set: { technician: '', workDate: '', status: 'Pending booking' } },
       { session, timestamps: false },
     );
+    for (const job of ongoing) {
+      const selection = selections.get(String(job._id));
+      await Appliance.updateOne(
+        { ...filter, _id: job._id },
+        { $set: { technician: replacements.get(String(selection.technicianId)), workDate: selection.workDate, status: 'In progress' } },
+        { session, timestamps: false },
+      );
+    }
     return {
       name: technician.name,
-      jobs: jobs.map(job => ({ id: job._id.toString(), status: ['Ready', 'Job completed'].includes(job.status) ? 'Job completed' : 'Pending booking' })),
+      jobs: jobs.map(job => {
+        const selection = selections.get(String(job._id));
+        if (selection) return { id: String(job._id), technician: replacements.get(String(selection.technicianId)), workDate: selection.workDate, status: 'In progress', technicianArchived: false };
+        if (['Ready', 'Job completed'].includes(job.status)) return { id: String(job._id), technicianArchived: true };
+        return { id: String(job._id), technician: '', workDate: '', status: 'Pending booking', technicianArchived: false };
+      }),
     };
   });
 }
