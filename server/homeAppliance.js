@@ -132,7 +132,7 @@ export async function deleteApplianceTechnician(mongooseInstance, Technician, Ap
     if (technician.name !== expectedName) throw Object.assign(new Error('Technician changed. Refresh the list and try again.'), { statusCode: 409 });
     const filter = technicianAssignmentFilter(technician.name);
     const jobs = await Appliance.find(filter).select('_id status technician workDate').session(session).lean();
-    const ongoing = jobs.filter(job => ['In progress', 'Waiting-Spare'].includes(job.status));
+    const ongoing = jobs.filter(job => !['Ready', 'Job completed'].includes(job.status));
     if (ongoing.length !== selections.size || ongoing.some(job => !selections.has(String(job._id)))) {
       throw Object.assign(new Error('Ongoing jobs changed. Close this dialog and try again.'), { statusCode: 409 });
     }
@@ -150,11 +150,6 @@ export async function deleteApplianceTechnician(mongooseInstance, Technician, Ap
       { $set: { technicianArchived: true } },
       { session, timestamps: false },
     );
-    await Appliance.updateMany(
-      { ...filter, status: { $nin: ['Ready', 'Job completed', 'In progress', 'Waiting-Spare'] } },
-      { $set: { technician: '', workDate: '', status: 'Pending booking' } },
-      { session, timestamps: false },
-    );
     for (const job of ongoing) {
       const selection = selections.get(String(job._id));
       await Appliance.updateOne(
@@ -169,7 +164,7 @@ export async function deleteApplianceTechnician(mongooseInstance, Technician, Ap
         const selection = selections.get(String(job._id));
         if (selection) return { id: String(job._id), technician: replacements.get(String(selection.technicianId)), workDate: selection.workDate, status: 'In progress', technicianArchived: false };
         if (['Ready', 'Job completed'].includes(job.status)) return { id: String(job._id), technicianArchived: true };
-        return { id: String(job._id), technician: '', workDate: '', status: 'Pending booking', technicianArchived: false };
+        throw new Error('An ongoing job is missing its reassignment.');
       }),
     };
   });

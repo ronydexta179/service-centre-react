@@ -86,6 +86,7 @@ test('deleting a technician preserves completed jobs and reassigns ongoing jobs 
   const technician = {name:'Jane (TV)',deleteOne: async options => assert.equal(options.session, session)};
   const replacementId = new mongoose.Types.ObjectId().toString();
   const ongoingId = new mongoose.Types.ObjectId().toString();
+  const bookedId = new mongoose.Types.ObjectId().toString();
   const Technician = {
     findById: () => ({session: async () => technician}),
     findOneAndUpdate: async (filter, update, options) => {
@@ -101,23 +102,25 @@ test('deleting a technician preserves completed jobs and reassigns ongoing jobs 
       assert.equal(filter.technician.$regex, '^\\s*Jane \\(TV\\)\\s*$');
       return {select: () => ({session: () => ({lean: async () => [
         {_id:'1',status:'Ready'}, {_id:'2',status:'Job completed'},
-        {_id:ongoingId,status:'Waiting-Spare'}, {_id:'4',status:'Booked'},
+        {_id:ongoingId,status:'Waiting-Spare'}, {_id:bookedId,status:'Booked'},
       ]})})};
     },
     updateMany: async (...args) => { updates.push(args); },
     updateOne: async (...args) => { updates.push(args); },
   };
   const db = {startSession: async () => session,isValidObjectId: mongoose.isValidObjectId};
-  const result = await deleteApplianceTechnician(db, Technician, Appliance, 'id', 'Jane (TV)', [{jobId:ongoingId,technicianId:replacementId,workDate:'2026-12-28'}]);
+  const result = await deleteApplianceTechnician(db, Technician, Appliance, 'id', 'Jane (TV)', [
+    {jobId:ongoingId,technicianId:replacementId,workDate:'2026-12-28'},
+    {jobId:bookedId,technicianId:replacementId,workDate:'2026-12-29'},
+  ]);
   assert.deepEqual(result.jobs[0], {id:'1',technicianArchived:true});
   assert.deepEqual(result.jobs[1], {id:'2',technicianArchived:true});
   assert.deepEqual(result.jobs[2], {id:ongoingId,technician:'Other',workDate:'2026-12-28',status:'In progress',technicianArchived:false});
-  assert.equal(result.jobs[3].status, 'Pending booking');
+  assert.deepEqual(result.jobs[3], {id:bookedId,technician:'Other',workDate:'2026-12-29',status:'In progress',technicianArchived:false});
   assert.deepEqual(updates[0][0].status, {$in:['Ready','Job completed']});
   assert.deepEqual(updates[0][1].$set, {technicianArchived:true});
-  assert.deepEqual(updates[1][0].status, {$nin:['Ready','Job completed','In progress','Waiting-Spare']});
-  assert.deepEqual(updates[1][1].$set, {technician:'',workDate:'',status:'Pending booking'});
-  assert.deepEqual(updates[2][1].$set, {technician:'Other',workDate:'2026-12-28',status:'In progress'});
+  assert.deepEqual(updates[1][1].$set, {technician:'Other',workDate:'2026-12-28',status:'In progress'});
+  assert.deepEqual(updates[2][1].$set, {technician:'Other',workDate:'2026-12-29',status:'In progress'});
   assert.ok(updates.every(update => update[2].session === session));
 });
 

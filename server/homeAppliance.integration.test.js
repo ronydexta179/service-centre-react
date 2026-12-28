@@ -38,16 +38,25 @@ test('technician renames and deletions serialize concurrent bookings', { skip: p
     assert.equal(jobs.length, results[1].status === 'fulfilled' ? 2 : 1);
     assert.ok(jobs.every(job => job.technician === 'Janet'));
     assert.equal((await Technician.findById(technician.id)).normalizedName, 'janet');
-    const added = await Appliance.collection.insertMany([
+    await Appliance.collection.insertMany([
       {...base,technician:' janet ',status:'Ready',model:'completed'},
       {...base,technician:'Janet',status:'In progress',model:'unfinished'},
       {...base,technician:'Other',status:'Booked',model:'other'},
     ]);
+    const selectOngoing = records => records
+      .filter(job => String(job.technician || '').trim().toLowerCase() === 'janet' && !['Ready','Job completed'].includes(job.status))
+      .map(job => ({jobId:String(job._id),technicianId:other.id,workDate:job.workDate}));
+    await assert.rejects(deleteApplianceTechnician(mongoose, Technician, Appliance, technician.id, 'Janet', []), {statusCode:409});
+    const selections = selectOngoing(await Appliance.find().lean());
     const deletion = await Promise.allSettled([
-      deleteApplianceTechnician(mongoose, Technician, Appliance, technician.id, 'Janet', [{jobId:String(added.insertedIds[1]),technicianId:other.id,workDate:'2026-12-28'}]),
+      deleteApplianceTechnician(mongoose, Technician, Appliance, technician.id, 'Janet', selections),
       saveApplianceBooking(mongoose, Technician, Appliance, {...base,technician:'Janet',model:'concurrent'}),
     ]);
-    assert.equal(deletion[0].status, 'fulfilled');
+    if (deletion[0].status === 'rejected') {
+      assert.equal(deletion[0].reason.statusCode, 409);
+      assert.equal(deletion[1].status, 'fulfilled');
+      await deleteApplianceTechnician(mongoose, Technician, Appliance, technician.id, 'Janet', selectOngoing(await Appliance.find().lean()));
+    }
     if (deletion[1].status === 'rejected') assert.equal(deletion[1].reason.statusCode, 400);
     const remaining = await Appliance.find().lean();
     const completed = remaining.find(job => job.model === 'completed');
@@ -59,7 +68,7 @@ test('technician renames and deletions serialize concurrent bookings', { skip: p
     assert.equal(ongoing.technician, 'Other');
     assert.equal(ongoing.status, 'In progress');
     assert.equal(ongoing.workDate, '2026-12-28');
-    assert.ok(remaining.filter(job => job.model === 'A' || job.model === 'concurrent').every(job => !job.technician && !job.workDate && job.status === 'Pending booking'));
+    assert.ok(remaining.filter(job => job.model === 'A' || job.model === 'concurrent').every(job => job.technician === 'Other' && job.workDate === '2026-12-28' && job.status === 'In progress'));
     assert.equal(remaining.find(job => job.model === 'other').technician, 'Other');
     assert.equal(await Technician.findById(technician.id), null);
   } finally {

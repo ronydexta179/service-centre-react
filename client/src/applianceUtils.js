@@ -13,11 +13,23 @@ export function technicianKey(name) {
  return String(name || '').trim().toLowerCase();
 }
 
+export function applianceWorkflow(entry) {
+ if (applianceStatus(entry) === 'Job completed') return 'completed';
+ return !entry.technicianArchived && technicianKey(entry.technician) ? 'ongoing' : 'dispatch';
+}
+
+export function filterApplianceRecords(entries, period, value) {
+ if (period === 'all') return entries;
+ const pattern = period === 'day' ? /^\d{4}-\d{2}-\d{2}$/ : period === 'month' ? /^\d{4}-\d{2}$/ : period === 'year' ? /^\d{4}$/ : null;
+ if (!pattern || !pattern.test(value)) return [];
+ return entries.filter(entry => typeof entry.date === 'string' && (period === 'day' ? entry.date === value : entry.date.startsWith(`${value}-`)));
+}
+
 export function technicianJobCounts(entries, name) {
  const key = technicianKey(name);
  const assigned = key ? entries.filter(entry => !entry.technicianArchived && technicianKey(entry.technician) === key) : [];
  return {
-  pending: assigned.filter(entry => ['Booked', 'In progress'].includes(applianceStatus(entry))).length,
+  pending: assigned.filter(entry => applianceWorkflow(entry) === 'ongoing').length,
   total: assigned.length,
  };
 }

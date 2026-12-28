@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
-import { applianceAssignmentWarning, applianceStatus, filterJobsByWorkDate, technicianJobCounts, workingWeek } from './applianceUtils.js';
+import { applianceAssignmentWarning, applianceStatus, applianceWorkflow, filterApplianceRecords, filterJobsByWorkDate, technicianJobCounts, workingWeek } from './applianceUtils.js';
 import { localDateInputValue } from './dateUtils.js';
 
 test('maps existing appliance statuses without changing saved records', () => {
@@ -36,6 +36,32 @@ test('historical assignments do not warn or count for a re-registered technician
  const historical = {technician:'Jane',technicianArchived:true,status:'Ready',workDate:'2026-12-28'};
  assert.equal(applianceAssignmentWarning(historical, []), '');
  assert.deepEqual(technicianJobCounts([historical,{technician:'Jane',status:'Booked'}], 'Jane'), {pending:1,total:1});
+});
+
+test('routes unassigned jobs to dispatch and all assigned unfinished jobs to ongoing', () => {
+ assert.equal(applianceWorkflow({status:'Pending booking'}), 'dispatch');
+ assert.equal(applianceWorkflow({status:'Pending',technician:' Jane '}), 'ongoing');
+ assert.equal(applianceWorkflow({status:'Booked',technician:'Jane'}), 'ongoing');
+ assert.equal(applianceWorkflow({status:'Waiting-Spare',technician:'Jane'}), 'ongoing');
+ assert.equal(applianceWorkflow({status:'Job completed',technician:'Jane'}), 'completed');
+ assert.equal(applianceWorkflow({status:'Ready',technician:'Jane',technicianArchived:true}), 'completed');
+ assert.deepEqual(technicianJobCounts([{technician:'Jane',status:'Pending booking'}], 'Jane'), {pending:1,total:1});
+});
+
+test('filters all appliance records by registration day, month or year', () => {
+ const entries = [
+  {date:'2026-12-31',workDate:'2027-01-02'},
+  {date:'2026-12-01'},
+  {date:'2026-01-01'},
+  {date:'2027-01-01'},
+  {},
+ ];
+ assert.equal(filterApplianceRecords(entries, 'all', '').length, 5);
+ assert.deepEqual(filterApplianceRecords(entries, 'day', '2026-12-31'), [entries[0]]);
+ assert.deepEqual(filterApplianceRecords(entries, 'month', '2026-12'), entries.slice(0,2));
+ assert.deepEqual(filterApplianceRecords(entries, 'year', '2026'), entries.slice(0,3));
+ assert.deepEqual(filterApplianceRecords(entries, 'year', ''), []);
+ assert.deepEqual(filterApplianceRecords(entries, 'year', '26'), []);
 });
 
 test('working-week selector covers Monday through Saturday, including year boundaries', () => {
