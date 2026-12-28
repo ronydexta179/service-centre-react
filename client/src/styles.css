@@ -152,13 +152,14 @@
 .appliance-technician-details p{display:flex;justify-content:space-between;gap:12px;margin:0;font-size:11px;color:#738395}
 .appliance-technician-details strong{color:#34495d;text-align:right}
 .appliance-view-technicians{margin-top:12px}
-.technicians-panel .table-toolbar{align-items:center}
+.technicians-panel .table-toolbar{align-items:center;flex-wrap:wrap}
 @media(max-width:560px){.technicians-panel .table-toolbar{align-items:stretch}.technicians-panel .search-box{width:100%}}
 .technicians-table{min-width:720px}
 .technicians-table th{background:#f5f9f7;color:#6b8278}
-.technician-total-header{display:grid;justify-items:start;gap:6px}
-.technician-total-header select,.technician-total-header input{max-width:100%;border:1px solid #dfe6eb;border-radius:5px;padding:6px;color:#4d6073;background:#fff;font-size:11px;letter-spacing:normal;text-transform:none}
-.technician-filter-note{font-size:9px;font-weight:400;letter-spacing:normal;text-transform:none}
+.technician-total-filter{display:flex;align-items:center;flex-wrap:wrap;gap:8px;color:#718093;font-size:11px}
+.technician-total-filter label{display:flex;align-items:center;gap:8px}
+.technician-total-filter select,.technician-total-filter input{max-width:100%;border:1px solid #dfe6eb;border-radius:5px;padding:6px;color:#4d6073;background:#fff;font-size:11px}
+.technician-filter-note{font-size:10px}
 .technicians-table tbody tr:hover td,.appliance-pending-row:hover td{background:#f8fbf9}
 .technician-table-row,.appliance-pending-row{cursor:pointer}
 .technician-table-row:focus-visible td,.appliance-pending-row:focus-visible td{box-shadow:inset 0 0 0 2px #5ba7a0;outline:0}
