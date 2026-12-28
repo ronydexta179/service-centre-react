@@ -126,6 +126,8 @@
 .secondary.appliance-assign-button{padding:7px 10px}
 .overlay-card.appliance-assignment-overlay{width:min(460px,100%)}
 .appliance-assignment-fields{display:grid;gap:14px}
+.appliance-status-button{text-decoration:underline;text-underline-offset:2px}
+.appliance-status-button:focus-visible{outline:2px solid #167c78;outline-offset:2px}
 .appliance-actions{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:22px}
 .primary.appliance-register-button{min-width:44px;min-height:44px;padding:10px;gap:0;background:#167c78;border-color:#167c78;transition:background-color .35s ease,border-color .35s ease,box-shadow .35s ease}
 .primary.appliance-register-button:hover{background:#116d69;border-color:#116d69}

@@ -714,6 +714,19 @@ app.put('/api/appliances/:id/assign', route(async (req, res) => {
   const { _id, ...data } = record.toObject();
   res.json({ ...data, id: _id.toString() });
 }));
+app.put('/api/appliances/:id/status', route(async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ error: 'Invalid home appliance entry ID.' });
+  if (!['Booked', 'In progress', 'Job completed'].includes(req.body?.status)) {
+    return res.status(400).json({ error: 'Invalid ongoing job status.' });
+  }
+  const record = await saveApplianceBooking(mongoose, ApplianceTechnician, HomeAppliance, {
+    status: req.body.status, updatedBy: usernameFor(req.user),
+  }, req.params.id, { requireOngoing: true });
+  if (!record) return res.status(404).json({ error: 'Home appliance entry not found.' });
+  io.emit('appliances:changed');
+  const { _id, ...data } = record.toObject();
+  res.json({ ...data, id: _id.toString() });
+}));
 registerCrudRoutes('/api/appliances', HomeAppliance, ['date', 'item', 'model', 'name', 'contact', 'location', 'issue', 'status', 'technician', 'workDate', 'purchaseDate'], 'appliances:changed', 'Home appliance', {
   createResource: data => saveApplianceBooking(mongoose, ApplianceTechnician, HomeAppliance, data),
   updateResource: (id, changes) => saveApplianceBooking(mongoose, ApplianceTechnician, HomeAppliance, changes, id),

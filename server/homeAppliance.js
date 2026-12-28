@@ -78,12 +78,15 @@ function technicianAssignmentFilter(name) {
   return { technician: { $regex: `^\\s*${escapedName}\\s*$`, $options: 'i' }, technicianArchived: { $ne: true } };
 }
 
-export async function saveApplianceBooking(mongooseInstance, Technician, Appliance, data, id, { requireUnassigned = false } = {}) {
+export async function saveApplianceBooking(mongooseInstance, Technician, Appliance, data, id, { requireUnassigned = false, requireOngoing = false } = {}) {
   return inTransaction(mongooseInstance, async session => {
     const record = id ? await Appliance.findById(id).session(session) : new Appliance(data);
     if (!record) return null;
     if (requireUnassigned && ((!record.technicianArchived && String(record.technician || '').trim()) || ['Ready', 'Job completed'].includes(record.status))) {
       throw Object.assign(new Error('This job is no longer awaiting assignment. Refresh dispatch and try again.'), { statusCode: 409 });
+    }
+    if (requireOngoing && (record.technicianArchived || !String(record.technician || '').trim() || ['Ready', 'Job completed'].includes(record.status))) {
+      throw Object.assign(new Error('This job is no longer ongoing. Refresh the job list and try again.'), { statusCode: 409 });
     }
     const archivedName = record.technicianArchived ? record.technician : '';
     if (id) record.set(data);
