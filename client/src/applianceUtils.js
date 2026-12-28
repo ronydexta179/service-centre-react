@@ -25,9 +25,13 @@ export function filterApplianceRecords(entries, period, value) {
  return entries.filter(entry => typeof entry.date === 'string' && (period === 'day' ? entry.date === value : entry.date.startsWith(`${value}-`)));
 }
 
-export function technicianJobCounts(entries, name) {
+export function technicianAssignedJobs(entries, name) {
  const key = technicianKey(name);
- const assigned = key ? entries.filter(entry => !entry.technicianArchived && technicianKey(entry.technician) === key) : [];
+ return key ? entries.filter(entry => !entry.technicianArchived && technicianKey(entry.technician) === key) : [];
+}
+
+export function technicianJobCounts(entries, name) {
+ const assigned = technicianAssignedJobs(entries, name);
  return {
   pending: assigned.filter(entry => applianceWorkflow(entry) === 'ongoing').length,
   total: assigned.length,

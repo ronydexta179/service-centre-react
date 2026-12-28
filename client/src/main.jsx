@@ -6,7 +6,7 @@ import { auth, firebaseConfigured } from './firebase';
 import { apiRequest, clearSession, connectRealtime, createSession } from './api';
 import { BULK_RECORD_CONFIGS } from './bulkRecordConfig';
 import { formatDate, localDateInputValue, subscribeToMinuteClock } from './dateUtils';
-import { APPLIANCE_STATUSES, applianceAssignmentWarning, applianceStatus, applianceWorkflow, filterApplianceRecords, filterJobsByWorkDate, technicianJobCounts, technicianKey, workingWeek } from './applianceUtils';
+import { APPLIANCE_STATUSES, applianceAssignmentWarning, applianceStatus, applianceWorkflow, filterApplianceRecords, filterJobsByWorkDate, technicianAssignedJobs, technicianJobCounts, technicianKey, workingWeek } from './applianceUtils';
 import { reportBreakdown, reportCsvRows, reportDateInRange, reportSheetRows, wardMovementShares } from './reportUtils';
 import { decodeSerial, isTvItem, readModelFromFrame, scanLabel } from './labelOcr';
 import { showSelectedTabBadge } from './tabBadge';
@@ -1265,7 +1265,7 @@ function LabelScanButton({onResult}){
 }
 function Field({label,wide,children}){return <label className={`field ${wide?'wide':''}`}><span>{label}</span>{children}</label>}
 
-function Overlay({title,onClose,children,className='',disableClose=false}){
+function Overlay({title,onClose,children,className='',disableClose=false,autoFocusClose=false}){
  const onCloseRef=useRef(onClose);
  const disableCloseRef=useRef(disableClose);
  const closeTimer=useRef(null);
@@ -1288,7 +1288,7 @@ function Overlay({title,onClose,children,className='',disableClose=false}){
  },[]);
  return <div className="overlay-backdrop" onMouseDown={event=>{if(event.target===event.currentTarget)handleClose();}}>
   <section className={`overlay-card ${closing?'is-closing':''} ${className}`} role="dialog" aria-modal="true" aria-label={title}>
-   <div className="overlay-header"><h2>{title}</h2><button type="button" className="icon-btn" aria-label="Close dialog" disabled={disableClose} onClick={handleClose}><X size={19}/></button></div>
+   <div className="overlay-header"><h2>{title}</h2><button type="button" className="icon-btn" aria-label="Close dialog" autoFocus={autoFocusClose} disabled={disableClose} onClick={handleClose}><X size={19}/></button></div>
    {children}
   </section>
  </div>
@@ -1522,6 +1522,8 @@ function AppliancesPage({entries,technicians=[],itemTypes,onCreateItemType,onDel
  const [jobReassignments,setJobReassignments]=useState([]);
  const [showTechnicianForm,setShowTechnicianForm]=useState(false);
  const [selectedTechnicianId,setSelectedTechnicianId]=useState(null);
+ const [technicianSummary,setTechnicianSummary]=useState(null);
+ const [lastTechnicianSummary,setLastTechnicianSummary]=useState(null);
  const [workDay,setWorkDay]=useState(()=>localDateInputValue(workingWeek(new Date())[new Date().getDay()===0?0:new Date().getDay()-1]));
  const [editingId,setEditingId]=useState(null);
  const [assignmentId,setAssignmentId]=useState(null);
@@ -1548,7 +1550,8 @@ function AppliancesPage({entries,technicians=[],itemTypes,onCreateItemType,onDel
  const ongoing=entries.filter(entry=>applianceWorkflow(entry)==='ongoing');
  const periodAssigned=filterJobsByWorkDate(assigned,technicianPeriod,technicianDate);
  const selectedTechnician=technicians.find(technician=>technician.id===selectedTechnicianId);
- const technicianJobs=selectedTechnician?assigned.filter(entry=>technicianKey(entry.technician)===technicianKey(selectedTechnician.name)):[];
+ const technicianJobs=selectedTechnician?technicianAssignedJobs(entries,selectedTechnician.name):[];
+ const technicianSummaryJobs=technicianSummary==='pending'?technicianJobs.filter(entry=>applianceWorkflow(entry)==='ongoing'):technicianJobs;
  const warnings=assigned.filter(entry=>applianceAssignmentWarning(entry,technicians));
  const visibleTechnicians=technicians.filter(technician=>!term||[technician.name,technician.contact,technician.specialization].some(value=>String(value??'').toLowerCase().includes(term)));
  const week=workingWeek(new Date(`${workDay}T12:00:00`));
@@ -1560,6 +1563,8 @@ function AppliancesPage({entries,technicians=[],itemTypes,onCreateItemType,onDel
  const openTechnicianDelete=technician=>{setTechnicianToDelete(technician);setJobReassignments(ongoing.filter(job=>technicianKey(job.technician)===technicianKey(technician.name)).map(job=>({jobId:job.id,technicianId:'',workDate:job.workDate||'',name:job.name,item:job.item,model:job.model})));};
  const deleteTechnician=async event=>{event.preventDefault();setDeletingTechnicianId(technicianToDelete.id);try{const saved=await onDeleteTechnician(technicianToDelete,jobReassignments.map(({jobId,technicianId,workDate})=>({jobId,technicianId,workDate})));if(saved)setTechnicianToDelete(null);}finally{setDeletingTechnicianId(null);}};
  const openTechnicians=()=>{setSearch('');setScreen('technicians');};
+ const openTechnicianDetails=id=>{setTechnicianSummary(null);setLastTechnicianSummary(null);setSelectedTechnicianId(id);};
+ const openTechnicianSummary=type=>{setLastTechnicianSummary(type);setTechnicianSummary(type);};
  const openAssignment=entry=>{setAssignmentId(entry.id);setAssignmentForm({technician:'',workDate:entry.workDate||''});setAssignmentError('');};
  const submitAssignment=async event=>{
   event.preventDefault();
@@ -1675,12 +1680,17 @@ function AppliancesPage({entries,technicians=[],itemTypes,onCreateItemType,onDel
   </Overlay>}
   {!readOnly&&screen==='technicians'&&<div className="panel table-panel technicians-panel">
    <div className="table-toolbar"><label className="search-box"><Search size={16}/><input type="search" aria-label="Search technicians" placeholder="Search name, contact or specialization…" value={search} onChange={event=>setSearch(event.target.value)}/></label><div className="technician-total-filter"><label>Assigned jobs <select aria-label="Filter total assigned jobs by period" value={technicianPeriod} onChange={event=>setTechnicianPeriod(event.target.value)}><option value="all">All time</option><option value="day">Day</option><option value="week">Week</option></select></label>{technicianPeriod!=='all'&&<><input type="date" aria-label={technicianPeriod==='week'?'Select a date in the week':'Select a day'} value={technicianDate} onChange={event=>setTechnicianDate(event.target.value)}/><span className="technician-filter-note">{technicianDate?(technicianPeriod==='week'?'Scheduled work date · Mon–Sun':'Scheduled work date'):'Select a date'}</span></>}</div><span className="muted">{visibleTechnicians.length} of {technicians.length} technicians</span></div>
-   {visibleTechnicians.length===0?<Empty text={technicians.length?'No matching technicians.':'No technicians registered yet.'}/>:<div className="table-scroll"><table className="technicians-table"><thead><tr><th>Technician</th><th>Contact</th><th>Specialization</th><th>Pending jobs</th><th>Total assigned jobs</th><th>Actions</th></tr></thead><tbody>{visibleTechnicians.map(technician=>{const counts=technicianJobCounts(assigned,technician.name);const periodCount=technicianPeriod==='all'?counts.total:technicianJobCounts(periodAssigned,technician.name).total;return <tr key={technician.id} className="technician-table-row" role="button" tabIndex={0} aria-label={`View details for ${technician.name}`} onClick={()=>setSelectedTechnicianId(technician.id)} onKeyDown={event=>{if(event.target===event.currentTarget&&(event.key==='Enter'||event.key===' ')){event.preventDefault();setSelectedTechnicianId(technician.id);}}}><td><strong>{technician.name}</strong></td><td>{technician.contact||'—'}</td><td>{technician.specialization||'—'}</td><td><span className="technician-job-count pending-count">{counts.pending}</span></td><td><span className="technician-job-count">{technicianPeriod!=='all'&&!technicianDate?'—':periodCount}</span></td><td><div className="action-buttons"><button type="button" className="icon-btn" title="Edit technician" aria-label={`Edit ${technician.name}`} disabled={!!deletingTechnicianId} onClick={event=>{event.stopPropagation();editTechnician(technician);}}><Pencil size={16} aria-hidden="true"/></button><button type="button" className="icon-btn danger" title="Delete technician" aria-label={`Delete ${technician.name}`} disabled={!!deletingTechnicianId} onClick={event=>{event.stopPropagation();openTechnicianDelete(technician);}}><Trash2 size={16} aria-hidden="true"/></button></div></td></tr>;})}</tbody></table></div>}
+   {visibleTechnicians.length===0?<Empty text={technicians.length?'No matching technicians.':'No technicians registered yet.'}/>:<div className="table-scroll"><table className="technicians-table"><thead><tr><th>Technician</th><th>Contact</th><th>Specialization</th><th>Pending jobs</th><th>Total assigned jobs</th><th>Actions</th></tr></thead><tbody>{visibleTechnicians.map(technician=>{const counts=technicianJobCounts(assigned,technician.name);const periodCount=technicianPeriod==='all'?counts.total:technicianJobCounts(periodAssigned,technician.name).total;return <tr key={technician.id} className="technician-table-row" role="button" tabIndex={0} aria-label={`View details for ${technician.name}`} onClick={()=>openTechnicianDetails(technician.id)} onKeyDown={event=>{if(event.target===event.currentTarget&&(event.key==='Enter'||event.key===' ')){event.preventDefault();openTechnicianDetails(technician.id);}}}><td><strong>{technician.name}</strong></td><td>{technician.contact||'—'}</td><td>{technician.specialization||'—'}</td><td><span className="technician-job-count pending-count">{counts.pending}</span></td><td><span className="technician-job-count">{technicianPeriod!=='all'&&!technicianDate?'—':periodCount}</span></td><td><div className="action-buttons"><button type="button" className="icon-btn" title="Edit technician" aria-label={`Edit ${technician.name}`} disabled={!!deletingTechnicianId} onClick={event=>{event.stopPropagation();editTechnician(technician);}}><Pencil size={16} aria-hidden="true"/></button><button type="button" className="icon-btn danger" title="Delete technician" aria-label={`Delete ${technician.name}`} disabled={!!deletingTechnicianId} onClick={event=>{event.stopPropagation();openTechnicianDelete(technician);}}><Trash2 size={16} aria-hidden="true"/></button></div></td></tr>;})}</tbody></table></div>}
   </div>}
-  {!readOnly&&screen==='technicians'&&selectedTechnician&&<Overlay title="Technician details" className="technician-detail-overlay" onClose={()=>setSelectedTechnicianId(null)}>
+  {!readOnly&&screen==='technicians'&&selectedTechnician&&!technicianSummary&&<Overlay title="Technician details" className="technician-detail-overlay" onClose={()=>setSelectedTechnicianId(null)}>
    <div className="technician-detail-hero"><span className="technician-detail-icon"><Wrench size={21} aria-hidden="true"/></span><div><h3>{selectedTechnician.name}</h3><p>Home appliance technician</p></div></div>
-   <dl className="technician-detail-grid"><div><dt>Contact</dt><dd>{selectedTechnician.contact||'Not provided'}</dd></div><div><dt>Specialization</dt><dd>{selectedTechnician.specialization||'Not provided'}</dd></div><div><dt>Pending jobs</dt><dd>{technicianJobCounts(technicianJobs,selectedTechnician.name).pending}</dd></div><div><dt>Total assigned jobs</dt><dd>{technicianJobs.length}</dd></div></dl>
+   <div className="technician-detail-grid"><div><span>Contact</span><strong>{selectedTechnician.contact||'Not provided'}</strong></div><div><span>Specialization</span><strong>{selectedTechnician.specialization||'Not provided'}</strong></div><button type="button" autoFocus={lastTechnicianSummary!=='assigned'} onClick={()=>openTechnicianSummary('pending')}><span>Pending jobs</span><strong>{technicianJobCounts(technicianJobs,selectedTechnician.name).pending}</strong></button><button type="button" autoFocus={lastTechnicianSummary==='assigned'} onClick={()=>openTechnicianSummary('assigned')}><span>Total assigned jobs</span><strong>{technicianJobs.length}</strong></button></div>
    <div className="technician-detail-jobs"><h3>Assigned jobs</h3>{technicianJobs.length===0?<p className="muted">No jobs assigned yet.</p>:technicianJobs.map(job=><article className="technician-detail-job" key={job.id}><div><strong>{job.name}</strong><span>{job.item} · {job.model}</span><span>{job.workDate?fmt(job.workDate):'Work date not set'}</span></div><span className={`badge ${applianceStatus(job)==='Job completed'?'ready':'pending'}`}>{applianceStatus(job)}</span></article>)}</div>
+  </Overlay>}
+  {!readOnly&&screen==='technicians'&&selectedTechnician&&technicianSummary&&<Overlay title={technicianSummary==='pending'?'Pending jobs':'Total assigned jobs'} className="technician-jobs-summary-overlay" autoFocusClose onClose={()=>setTechnicianSummary(null)}>
+   <p className="muted">{selectedTechnician.name} · All time</p>
+   {technicianSummaryJobs.length===0?<p className="muted">{technicianSummary==='pending'?'No pending jobs.':'No jobs assigned yet.'}</p>:<div className="table-scroll"><table className="technician-jobs-summary-table"><thead><tr><th>Work date</th><th>Customer</th><th>Item</th><th>Model</th><th>Issue</th><th>Status</th></tr></thead><tbody>{technicianSummaryJobs.map(job=><tr key={job.id}><td>{fmt(job.workDate)}</td><td>{job.name}</td><td>{job.item}</td><td>{job.model}</td><td>{job.issue}</td><td><span className={`badge ${applianceStatus(job)==='Job completed'?'ready':'pending'}`}>{applianceStatus(job)}</span></td></tr>)}</tbody></table></div>}
+   <div className="form-actions"><span/><button type="button" className="secondary" onClick={()=>setTechnicianSummary(null)}>Back to technician</button></div>
   </Overlay>}
   {(readOnly||screen==='records')&&onBulkSave&&<BulkRecordTools config={BULK_RECORD_CONFIGS.appliance} records={entries.map(entry=>({...entry,status:applianceStatus(entry),workDate:entry.workDate||''}))} onSave={onBulkSave}/>}
   {(readOnly||['records','ongoing','dispatch'].includes(screen))&&<div className="panel table-panel data-table">

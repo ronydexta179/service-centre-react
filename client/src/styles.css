@@ -184,9 +184,13 @@
 .technician-detail-hero h3{margin:0;color:#26394c;font:700 16px Manrope}
 .technician-detail-hero p{margin:4px 0 0;color:#738395;font-size:11px}
 .technician-detail-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:16px 0}
-.technician-detail-grid>div{padding:12px;border:1px solid #edf1ef;border-radius:8px;background:#fafcfb;overflow-wrap:anywhere}
-.technician-detail-grid dt{color:#82918b;font-size:10px}
-.technician-detail-grid dd{margin:6px 0 0;color:#34495d;font-size:12px;font-weight:700}
+.technician-detail-grid>div,.technician-detail-grid>button{padding:12px;border:1px solid #edf1ef;border-radius:8px;background:#fafcfb;text-align:left;overflow-wrap:anywhere}
+.technician-detail-grid span{display:block;color:#82918b;font-size:10px}
+.technician-detail-grid strong{display:block;margin:6px 0 0;color:#34495d;font-size:12px;font-weight:700}
+.technician-detail-grid>button:hover{border-color:#9fc8b7;background:#f3faf7}
+.technician-detail-grid>button:focus-visible{outline:2px solid #167c78;outline-offset:2px}
+.overlay-card.technician-jobs-summary-overlay{width:min(900px,100%)}
+.technician-jobs-summary-table{min-width:700px}
 .technician-detail-jobs h3{margin:0 0 10px;color:#26394c;font:700 13px Manrope}
 .technician-detail-job{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:11px 0;border-top:1px solid #edf0f3}
 .technician-detail-job strong,.technician-detail-job div span{display:block;font-size:11px;overflow-wrap:anywhere}

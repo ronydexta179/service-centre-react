@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
-import { applianceAssignmentWarning, applianceStatus, applianceWorkflow, filterApplianceRecords, filterJobsByWorkDate, technicianJobCounts, workingWeek } from './applianceUtils.js';
+import { applianceAssignmentWarning, applianceStatus, applianceWorkflow, filterApplianceRecords, filterJobsByWorkDate, technicianAssignedJobs, technicianJobCounts, workingWeek } from './applianceUtils.js';
 import { localDateInputValue } from './dateUtils.js';
 
 test('maps existing appliance statuses without changing saved records', () => {
@@ -38,6 +38,22 @@ test('historical assignments do not warn or count for a re-registered technician
  assert.deepEqual(technicianJobCounts([historical,{technician:'Jane',status:'Booked'}], 'Jane'), {pending:1,total:1});
 });
 
+test('technician summary jobs match assigned and pending counts', () => {
+ const entries = [
+  {technician:' Jane ',status:'Booked'},
+  {technician:'jane',status:'Waiting-Spare'},
+  {technician:'Jane',status:'Ready'},
+  {technician:'Jane',status:'Job completed',technicianArchived:true},
+  {technician:'Other',status:'Booked'},
+  {technician:'',status:'Pending'},
+ ];
+ const assigned = technicianAssignedJobs(entries, 'JANE');
+ const pending = assigned.filter(entry => applianceWorkflow(entry) === 'ongoing');
+ assert.deepEqual(assigned, entries.slice(0,3));
+ assert.deepEqual(pending, entries.slice(0,2));
+ assert.deepEqual(technicianJobCounts(entries, 'Jane'), {pending:pending.length,total:assigned.length});
+ assert.deepEqual(technicianAssignedJobs(entries, ''), []);
+});
 test('routes unassigned jobs to dispatch and all assigned unfinished jobs to ongoing', () => {
  assert.equal(applianceWorkflow({status:'Pending booking'}), 'dispatch');
  assert.equal(applianceWorkflow({status:'Pending',technician:' Jane '}), 'ongoing');
