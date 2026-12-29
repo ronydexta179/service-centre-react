@@ -6,7 +6,7 @@ import { auth, firebaseConfigured } from './firebase';
 import { apiRequest, clearSession, connectRealtime, createSession } from './api';
 import { BULK_RECORD_CONFIGS } from './bulkRecordConfig';
 import { formatDate, localDateInputValue, subscribeToMinuteClock } from './dateUtils';
-import { APPLIANCE_STATUSES, applianceAssignmentWarning, applianceStatus, applianceWorkflow, filterApplianceRecords, filterJobsByWorkDate, technicianAssignedJobs, technicianJobCounts, technicianKey, workingWeek } from './applianceUtils';
+import { APPLIANCE_STATUSES, applianceAssignmentWarning, applianceStatus, applianceTimeline, applianceWorkflow, filterApplianceRecords, filterJobsByWorkDate, technicianAssignedJobs, technicianJobCounts, technicianKey, workingWeek } from './applianceUtils';
 import { reportBreakdown, reportCsvRows, reportDateInRange, reportSheetRows, wardMovementShares } from './reportUtils';
 import { decodeSerial, isTvItem, readModelFromFrame, scanLabel } from './labelOcr';
 import { showSelectedTabBadge } from './tabBadge';
@@ -1511,6 +1511,19 @@ function PettyCashPage({entries,fundLoads=[],loading,fundLoadsLoading=false,onSa
  </div>
 }
 
+function ApplianceTimeline({entry}){
+ const workflow=applianceWorkflow(entry);
+ const current={dispatch:1,ongoing:2,completed:3}[workflow];
+ return <div className="appliance-timeline">
+  <ol className="appliance-stages" aria-label="Job progress">{['Registered','Dispatch','On going','Completed'].map((stage,index)=><li key={stage} className={index<current||workflow==='completed'?'done':index===current?'current':undefined} aria-current={index===current?'step':undefined}>{stage}</li>)}</ol>
+  <ol className="appliance-updates" aria-label="Status updates, newest first">{applianceTimeline(entry).reverse().map((update,index)=><li key={index}>
+   <time>{update.at?fmtTimestamp(update.at):'Time not recorded'}</time>
+   <strong>{update.title}</strong>
+   <span>{[update.workDate&&`Work date ${fmt(update.workDate)}`,update.by&&`By ${update.by}`].filter(Boolean).join(' · ')}</span>
+  </li>)}</ol>
+ </div>;
+}
+
 function AppliancesPage({entries,technicians=[],itemTypes,onCreateItemType,onDeleteItemType,loading,onSave,onAssign,onUpdateStatus,onSaveTechnician,onDeleteTechnician,onDelete,onBulkSave,readOnly=false}){
  const emptyForm=()=>({date:today(),item:'',model:'',name:'',contact:'',location:'',issue:'',status:'Pending booking',technician:'',workDate:'',purchaseDate:''});
  const [form,setForm]=useState(emptyForm);
@@ -1534,6 +1547,7 @@ function AppliancesPage({entries,technicians=[],itemTypes,onCreateItemType,onDel
  const [busy,setBusy]=useState(false);
  const [search,setSearch]=useState('');
  const [sort,setSort]=useState('newest');
+ const [timelineId,setTimelineId]=useState(null);
  const [recordPeriod,setRecordPeriod]=useState('all');
  const [recordDay,setRecordDay]=useState(()=>localDateInputValue(new Date()));
  const [recordMonth,setRecordMonth]=useState(()=>localDateInputValue(new Date()).slice(0,7));
@@ -1541,6 +1555,7 @@ function AppliancesPage({entries,technicians=[],itemTypes,onCreateItemType,onDel
  const [technicianPeriod,setTechnicianPeriod]=useState('all');
  const [technicianDate,setTechnicianDate]=useState(()=>localDateInputValue(new Date()));
  const term=search.trim().toLowerCase();
+ const showTimeline=!readOnly&&screen==='records';
  const recordDate=recordPeriod==='day'?recordDay:recordPeriod==='month'?recordMonth:recordYear;
  const selectedEntries=readOnly?entries:screen==='records'?filterApplianceRecords(entries,recordPeriod,recordDate):['dispatch','ongoing'].includes(screen)?entries.filter(entry=>applianceWorkflow(entry)===screen):entries;
  const visibleEntries=selectedEntries.filter(entry=>!term||[entry.date,entry.item,entry.model,entry.name,entry.contact,entry.location,entry.issue,applianceStatus(entry),entry.technician,entry.workDate,entry.purchaseDate].some(value=>String(value??'').toLowerCase().includes(term)));
@@ -1706,8 +1721,8 @@ function AppliancesPage({entries,technicians=[],itemTypes,onCreateItemType,onDel
     </div>}
    </div>
    {loading?<div className="empty">Loading appliance records…</div>:sortedEntries.length===0?<Empty text={selectedEntries.length?'No matching appliance records.':screen==='dispatch'&&!readOnly?'No jobs awaiting technician assignment.':screen==='ongoing'&&!readOnly?'No ongoing jobs.':screen==='records'&&recordPeriod!=='all'?'No appliance records for this period.':'No home appliance records yet.'}/>:
-    <div className="table-scroll"><table className="appliance-table"><thead><tr><th>Date</th><th>Item</th><th>Model</th><th>Name</th><th>Contact</th><th>Location</th><th>Issue</th><th>Work status</th><th>Technician</th><th>Work date</th><th>Date of purchase</th><th>Registered by</th><th>Updated by</th>{!readOnly&&<th>Actions</th>}</tr></thead><tbody>
-     {sortedEntries.map(entry=>{const warning=readOnly?'':applianceAssignmentWarning(entry,technicians);const canAssign=!readOnly&&screen==='dispatch';const canEditStatus=!readOnly&&screen==='ongoing';return <tr key={entry.id} className={canAssign?'appliance-pending-row':undefined} role={canAssign?'button':undefined} tabIndex={canAssign?0:undefined} aria-label={canAssign?`Assign technician to ${entry.name}'s ${entry.item} ${entry.model}`:undefined} onClick={canAssign?()=>openAssignment(entry):undefined} onKeyDown={canAssign?event=>{if(event.target===event.currentTarget&&(event.key==='Enter'||event.key===' ')){event.preventDefault();openAssignment(entry);}}:undefined}><td>{fmt(entry.date)}</td><td>{entry.item}</td><td><strong>{entry.model}</strong></td><td>{entry.name}</td><td>{entry.contact}</td><td>{entry.location}</td><td className="issue-cell" title={entry.issue}>{entry.issue}</td><td>{canEditStatus?<button type="button" className="badge pending appliance-status-button" title="Edit job status" aria-label={`Edit work status for ${entry.name}: ${applianceStatus(entry)}`} onClick={()=>openStatusEdit(entry)}>{applianceStatus(entry)}</button>:<span className={`badge ${applianceStatus(entry)==='Job completed'?'ready':'pending'}`}>{applianceWorkflow(entry)==='dispatch'?'Awaiting assignment':applianceStatus(entry)}</span>}</td><td>{entry.technician||'Unassigned'}{warning&&<span className="appliance-row-warning" role="alert">{warning}</span>}</td><td>{fmt(entry.workDate)}</td><td>{fmt(entry.purchaseDate)}</td><td>{entry.createdBy||'—'}</td><td>{entry.updatedBy||'—'}</td>{!readOnly&&<td><div className="action-buttons">{canAssign?<button type="button" className="secondary appliance-assign-button" onClick={event=>{event.stopPropagation();openAssignment(entry);}}>Assign technician</button>:<button type="button" className="icon-btn" title="Edit appliance record" aria-label={`Edit ${entry.name}'s appliance`} onClick={event=>{event.stopPropagation();edit(entry);}}><Settings size={16}/></button>}<button type="button" className="icon-btn danger" title="Delete appliance record" aria-label={`Delete ${entry.name}'s appliance`} onClick={event=>{event.stopPropagation();onDelete(entry.id);}}><Trash2 size={16}/></button></div></td>}</tr>;})}
+    <div className="table-scroll"><table className="appliance-table"><thead><tr><th>Date</th><th>Item</th><th>Model</th><th>Name</th><th>Contact</th><th>Location</th><th>Issue</th><th>Work status</th><th>Technician</th><th>Work date</th><th>Date of purchase</th>{showTimeline?<th>Status updates</th>:<><th>Registered by</th><th>Updated by</th></>}{!readOnly&&<th>Actions</th>}</tr></thead><tbody>
+     {sortedEntries.map(entry=>{const warning=readOnly?'':applianceAssignmentWarning(entry,technicians);const canAssign=!readOnly&&screen==='dispatch';const canEditStatus=!readOnly&&screen==='ongoing';const expanded=showTimeline&&timelineId===entry.id;return <React.Fragment key={entry.id}><tr className={canAssign?'appliance-pending-row':undefined} role={canAssign?'button':undefined} tabIndex={canAssign?0:undefined} aria-label={canAssign?`Assign technician to ${entry.name}'s ${entry.item} ${entry.model}`:undefined} onClick={canAssign?()=>openAssignment(entry):undefined} onKeyDown={canAssign?event=>{if(event.target===event.currentTarget&&(event.key==='Enter'||event.key===' ')){event.preventDefault();openAssignment(entry);}}:undefined}><td>{fmt(entry.date)}</td><td>{entry.item}</td><td><strong>{entry.model}</strong></td><td>{entry.name}</td><td>{entry.contact}</td><td>{entry.location}</td><td className="issue-cell" title={entry.issue}>{entry.issue}</td><td>{canEditStatus?<button type="button" className="badge pending appliance-status-button" title="Edit job status" aria-label={`Edit work status for ${entry.name}: ${applianceStatus(entry)}`} onClick={()=>openStatusEdit(entry)}>{applianceStatus(entry)}</button>:<span className={`badge ${applianceStatus(entry)==='Job completed'?'ready':'pending'}`}>{applianceWorkflow(entry)==='dispatch'?'Awaiting assignment':applianceStatus(entry)}</span>}</td><td>{entry.technician||'Unassigned'}{warning&&<span className="appliance-row-warning" role="alert">{warning}</span>}</td><td>{fmt(entry.workDate)}</td><td>{fmt(entry.purchaseDate)}</td>{showTimeline?<td><button type="button" className="secondary appliance-timeline-button" aria-expanded={expanded} aria-label={`Status updates for ${entry.name}'s ${entry.item}`} onClick={()=>setTimelineId(expanded?null:entry.id)}>Track<ChevronDown size={13} aria-hidden="true"/></button></td>:<><td>{entry.createdBy||'—'}</td><td>{entry.updatedBy||'—'}</td></>}{!readOnly&&<td><div className="action-buttons">{canAssign?<button type="button" className="secondary appliance-assign-button" onClick={event=>{event.stopPropagation();openAssignment(entry);}}>Assign technician</button>:<button type="button" className="icon-btn" title="Edit appliance record" aria-label={`Edit ${entry.name}'s appliance`} onClick={event=>{event.stopPropagation();edit(entry);}}><Settings size={16}/></button>}<button type="button" className="icon-btn danger" title="Delete appliance record" aria-label={`Delete ${entry.name}'s appliance`} onClick={event=>{event.stopPropagation();onDelete(entry.id);}}><Trash2 size={16}/></button></div></td>}</tr>{expanded&&<tr className="appliance-timeline-row"><td colSpan="13"><ApplianceTimeline entry={entry}/></td></tr>}</React.Fragment>;})}
     </tbody></table></div>}
    <div className="table-foot">Showing {sortedEntries.length} of {selectedEntries.length} appliance records</div>
   </div>}

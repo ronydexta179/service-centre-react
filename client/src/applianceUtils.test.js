@@ -1,7 +1,15 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
-import { applianceAssignmentWarning, applianceStatus, applianceWorkflow, filterApplianceRecords, filterJobsByWorkDate, technicianAssignedJobs, technicianJobCounts, workingWeek } from './applianceUtils.js';
+import { applianceAssignmentWarning, applianceStatus, applianceTimeline, applianceWorkflow, filterApplianceRecords, filterJobsByWorkDate, technicianAssignedJobs, technicianJobCounts, workingWeek } from './applianceUtils.js';
 import { localDateInputValue } from './dateUtils.js';
+
+test('infers untracked timeline steps without inventing times', () => {
+ const legacy = { status:'Ready', technician:'Jane', createdAt:'2026-12-01T08:00:00Z', createdBy:'Desk' };
+ assert.deepEqual(applianceTimeline(legacy).map(item => [item.title, item.at]), [['Job registered', legacy.createdAt], ['Assigned to Jane', undefined], ['Job completed', undefined]]);
+ const tracked = applianceTimeline({ ...legacy, history:[{ event:'completed', at:'2026-12-03T08:00:00Z' }] });
+ assert.deepEqual(tracked.map(item => item.event), ['registered', 'assigned', 'completed']);
+ assert.equal(tracked[2].at, '2026-12-03T08:00:00Z');
+});
 
 test('maps existing appliance statuses without changing saved records', () => {
  assert.equal(applianceStatus({status:'Ready'}), 'Job completed');

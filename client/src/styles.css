@@ -128,6 +128,21 @@
 .appliance-assignment-fields{display:grid;gap:14px}
 .appliance-status-button{text-decoration:underline;text-underline-offset:2px}
 .appliance-status-button:focus-visible{outline:2px solid #167c78;outline-offset:2px}
+.appliance-timeline-button{padding:6px 10px;font-size:10px;gap:5px}
+.appliance-timeline-button[aria-expanded="true"] svg{transform:rotate(180deg)}
+.appliance-timeline-row td{background:#f8fafb}
+.appliance-timeline{position:sticky;left:14px;width:min(440px,calc(100vw - 90px))}
+.appliance-stages{display:grid;grid-template-columns:repeat(4,1fr);list-style:none;margin:0 0 16px;padding:0}
+.appliance-stages li{border-top:3px solid #dfe6eb;padding-top:7px;text-align:center;color:#9aa5b1;font-weight:700}
+.appliance-stages li.done{border-color:#167c78;color:#167c78}
+.appliance-stages li.current{border-color:#d9a44b;color:#a8731c}
+.appliance-updates{list-style:none;margin:0;padding:0}
+.appliance-updates li{position:relative;display:grid;gap:3px;padding:0 0 14px 22px}
+.appliance-updates li::before{content:"";position:absolute;left:0;top:2px;width:9px;height:9px;border-radius:50%;background:#c1cbd4}
+.appliance-updates li:not(:last-child)::after{content:"";position:absolute;left:4px;top:13px;bottom:0;width:1px;background:#dfe6eb}
+.appliance-updates li:first-child::before{background:#167c78;box-shadow:0 0 0 3px #d5e8e5}
+.appliance-updates li:first-child strong{color:#167c78}
+.appliance-updates time{color:#9aa5b1;font-size:9px}
 .appliance-actions{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:22px}
 .primary.appliance-register-button{min-width:44px;min-height:44px;padding:10px;gap:0;background:#167c78;border-color:#167c78;transition:background-color .35s ease,border-color .35s ease,box-shadow .35s ease}
 .primary.appliance-register-button:hover{background:#116d69;border-color:#116d69}

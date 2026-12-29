@@ -18,6 +18,29 @@ export function applianceWorkflow(entry) {
  return !entry.technicianArchived && technicianKey(entry.technician) ? 'ongoing' : 'dispatch';
 }
 
+// Oldest first. Steps that predate history tracking are inferred and carry no time.
+export function applianceTimeline(entry) {
+ const events = [...(entry.history || [])];
+ const has = (...names) => events.some(item => names.includes(item.event));
+ const workflow = applianceWorkflow(entry);
+ if (!has('registered')) events.unshift({ event: 'registered', by: entry.createdBy, at: entry.createdAt });
+ if (workflow !== 'dispatch' && technicianKey(entry.technician) && !has('assigned', 'reassigned')) {
+  events.splice(1, 0, { event: 'assigned', technician: entry.technician, workDate: entry.workDate });
+ }
+ if (workflow === 'completed' && !has('completed')) events.push({ event: 'completed', technician: entry.technician });
+ const titles = {
+  registered: () => 'Job registered',
+  assigned: item => `Assigned to ${item.technician}`,
+  reassigned: item => `Reassigned to ${item.technician}`,
+  unassigned: () => 'Returned to dispatch',
+  completed: () => 'Job completed',
+  reopened: () => 'Job reopened',
+  status: item => `Status changed to ${item.status}`,
+  rescheduled: () => 'Work date changed',
+ };
+ return events.map(item => ({ ...item, title: titles[item.event]?.(item) || 'Job updated' }));
+}
+
 export function filterApplianceRecords(entries, period, value) {
  if (period === 'all') return entries;
  const pattern = period === 'day' ? /^\d{4}-\d{2}-\d{2}$/ : period === 'month' ? /^\d{4}-\d{2}$/ : period === 'year' ? /^\d{4}$/ : null;

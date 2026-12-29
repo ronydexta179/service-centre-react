@@ -81,6 +81,21 @@ test('booking locks the registered technician before saving an assignment', asyn
   assert.equal(result.status, 'Booked');
 });
 
+test('records assignment and completion history as a job moves through stages', async () => {
+  const session = { withTransaction: work => work(), endSession: async () => {} };
+  const db = {startSession: async () => session};
+  const record = new HomeAppliance(base);
+  record.save = async () => record;
+  const Appliance = {findById: () => ({session: async () => record})};
+  const Technician = {findOneAndUpdate: async () => ({name:'Jane'})};
+  const update = data => saveApplianceBooking(db, Technician, Appliance, data, 'id');
+  await update({technician:'jane',workDate:'2026-12-28',status:'In progress',updatedBy:'Dispatcher'});
+  await update({issue:'Edited only'});
+  await update({status:'Job completed',updatedBy:'Closer'});
+  assert.deepEqual(record.history.map(item => [item.event, item.technician, item.by]), [['assigned','Jane','Dispatcher'], ['completed','Jane','Closer']]);
+  assert.ok(record.history.every(item => item.at instanceof Date));
+});
+
 test('dispatch assignment preserves job details and moves the job to in progress', async () => {
   const session = { withTransaction: work => work(), endSession: async () => {} };
   const record = new HomeAppliance({...base,issue:'Original issue'});

@@ -24,6 +24,15 @@ const dateField = {
   },
 };
 
+const historySchema = new mongoose.Schema({
+  event: { type: String, required: true },
+  status: { type: String, default: '' },
+  technician: { type: String, default: '' },
+  workDate: { type: String, default: '' },
+  by: { type: String, default: '' },
+  at: { type: Date, required: true },
+}, { _id: false });
+
 const homeApplianceSchema = new mongoose.Schema({
   date: { type: String, required: true, match: /^\d{4}-\d{2}-\d{2}$/ },
   item: { type: String, required: true, trim: true },
@@ -43,6 +52,7 @@ const homeApplianceSchema = new mongoose.Schema({
   },
   createdBy: { type: String, default: '', trim: true },
   updatedBy: { type: String, default: '', trim: true },
+  history: [historySchema],
 }, { timestamps: true, versionKey: false });
 
 export const HomeAppliance = mongoose.model('HomeAppliance', homeApplianceSchema);
@@ -62,6 +72,32 @@ export async function validateApplianceBooking(record, findTechnician) {
   if (!record.workDate) throw Object.assign(new Error('A work date is required when a technician is assigned.'), { statusCode: 400 });
   if (record.status === 'Pending booking') record.status = 'Booked';
   record.technician = match.name;
+}
+
+function bookingState(record) {
+  const name = String(record.technician || '').trim();
+  const completed = ['Ready', 'Job completed'].includes(record.status);
+  let status = record.status;
+  if (completed) status = 'Job completed';
+  else if (status === 'Waiting-Spare') status = 'In progress';
+  else if (!status || status === 'Pending') status = name ? 'Booked' : 'Pending booking';
+  return { status, completed, technician: record.technicianArchived && !completed ? '' : name, workDate: record.workDate || '' };
+}
+
+function historyEvents(before, record) {
+  const after = bookingState(record);
+  const at = new Date();
+  const entry = event => ({ event, status: after.status, technician: after.technician, workDate: after.workDate, by: record.updatedBy || '', at });
+  if (!before) return ['registered', after.technician && 'assigned', after.completed && 'completed'].filter(Boolean).map(entry);
+  const events = [];
+  if (before.completed && !after.completed) events.push('reopened');
+  if (before.technician.toLowerCase() !== after.technician.toLowerCase()) {
+    events.push(!after.technician ? 'unassigned' : before.technician ? 'reassigned' : 'assigned');
+  }
+  if (!before.completed && after.completed) events.push('completed');
+  if (!events.length && before.status !== after.status) events.push('status');
+  if (!events.length && before.workDate !== after.workDate) events.push('rescheduled');
+  return events.map(entry);
 }
 
 async function inTransaction(mongooseInstance, work) {
@@ -89,6 +125,7 @@ export async function saveApplianceBooking(mongooseInstance, Technician, Applian
       throw Object.assign(new Error('This job is no longer ongoing. Refresh the job list and try again.'), { statusCode: 409 });
     }
     const archivedName = record.technicianArchived ? record.technician : '';
+    const before = id ? bookingState(record) : null;
     if (id) record.set(data);
     if (archivedName && String(record.technician || '').trim().toLowerCase() === archivedName.trim().toLowerCase() && ['Ready', 'Job completed'].includes(record.status)) {
       record.technician = archivedName;
@@ -98,6 +135,8 @@ export async function saveApplianceBooking(mongooseInstance, Technician, Applian
     await validateApplianceBooking(record, normalizedName => Technician.findOneAndUpdate(
       { normalizedName }, { $inc: { assignmentRevision: 1 } }, { session, returnDocument: 'after' },
     ));
+    const events = historyEvents(before, record);
+    if (events.length) record.history = [...(record.history || []), ...events];
     return record.save({ session });
   });
 }
@@ -120,7 +159,7 @@ export async function updateApplianceTechnician(mongooseInstance, Technician, Ap
   });
 }
 
-export async function deleteApplianceTechnician(mongooseInstance, Technician, Appliance, id, expectedName, reassignments) {
+export async function deleteApplianceTechnician(mongooseInstance, Technician, Appliance, id, expectedName, reassignments, actor = '') {
   if (!Array.isArray(reassignments)) throw Object.assign(new Error('Job reassignments are required.'), { statusCode: 400 });
   const selections = new Map();
   for (const selection of reassignments) {
@@ -158,9 +197,13 @@ export async function deleteApplianceTechnician(mongooseInstance, Technician, Ap
     );
     for (const job of ongoing) {
       const selection = selections.get(String(job._id));
+      const replacement = replacements.get(String(selection.technicianId));
       await Appliance.updateOne(
         { ...filter, _id: job._id },
-        { $set: { technician: replacements.get(String(selection.technicianId)), workDate: selection.workDate, status: 'In progress' } },
+        {
+          $set: { technician: replacement, workDate: selection.workDate, status: 'In progress' },
+          $push: { history: { event: 'reassigned', status: 'In progress', technician: replacement, workDate: selection.workDate, by: actor, at: new Date() } },
+        },
         { session, timestamps: false },
       );
     }
