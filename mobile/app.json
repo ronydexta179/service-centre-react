@@ -1,0 +1,37 @@
+{
+  "expo": {
+    "name": "Service Centre",
+    "slug": "service-centre",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "scheme": "servicecentre",
+    "userInterfaceStyle": "automatic",
+    "splash": {
+      "backgroundColor": "#172554"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.servicecentre.records",
+      "buildNumber": "1",
+      "infoPlist": {
+        "NSCameraUsageDescription": "Camera access is used for barcode and label scanning workflows.",
+        "NSPhotoLibraryUsageDescription": "Photo access is used to attach service evidence."
+      }
+    },
+    "android": {
+      "package": "com.servicecentre.records",
+      "versionCode": 1,
+      "edgeToEdgeEnabled": true,
+      "adaptiveIcon": {
+        "backgroundColor": "#E6F4FE",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      }
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    }
+  }
+}
